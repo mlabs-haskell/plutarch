@@ -1,0 +1,22 @@
+\a ->
+  case
+    (UnConstrData # a)
+    [ \b c ->
+        case c
+          [ \d e ->
+              case b
+                [ AddInteger
+                  # (MultiplyInteger # (UnIData # d) # (UnIData # d))
+                  # (MultiplyInteger # (UnIData # d) # (UnIData # d))
+                , AddInteger
+                  # (MultiplyInteger # (UnIData # d) # (UnIData # d))
+                  # (MultiplyInteger # (UnIData # d) # (UnIData # d))
+                , AddInteger
+                  # (MultiplyInteger # (UnIData # d) # (UnIData # d))
+                  # ( MultiplyInteger
+                      # (UnIData # (!HeadList # e))
+                      # (UnIData # (!HeadList # e))
+                    )
+                ]
+          ]
+    ]

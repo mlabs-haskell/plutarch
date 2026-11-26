@@ -1,0 +1,21 @@
+\a ->
+  case
+    (UnConstrData # a)
+    [ \b c ->
+        case c
+          [ \d e ->
+              (\bind_f ->
+                case b
+                  [ AddInteger # !bind_f # !bind_f
+                  , AddInteger # !bind_f # !bind_f
+                  , AddInteger
+                    # !bind_f
+                    # ( MultiplyInteger
+                        # (UnIData # (!HeadList # e))
+                        # (UnIData # (!HeadList # e))
+                      )
+                  ]
+              )
+              # <MultiplyInteger # (UnIData # d) # (UnIData # d)>
+          ]
+    ]
