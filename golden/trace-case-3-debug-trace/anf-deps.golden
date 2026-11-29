@@ -14,10 +14,10 @@ ANF Binds:
 
 ANF Annotations:
  #0 := No dependencies
- #1 := Direct: {#0 (1 occurrences)}, indirect: {}
+ #1 := Direct: {#0(1 occurrence)}, indirect: {}
  #2 := No dependencies
  #3 := No dependencies
- #4 := Direct: { #1 (1 occurrences)
-               ,  #2 (1 occurrences)
-               ,  #3 (1 occurrences)
+ #4 := Direct: { #1(1 occurrence)
+               ,  #2(1 occurrence)
+               ,  #3(1 occurrence)
                }, indirect: {#0}
