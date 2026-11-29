@@ -2,8 +2,12 @@ module Compiled (goldens) where
 
 import Plutarch.Prelude
 import Plutarch.Primitive.BuiltinFun qualified as BF
-import Plutarch.Test.Golden (Evaluation (EvaluateUPLC), releaseGolden)
-import TH.Data (PTheseData)
+import Plutarch.Test.Golden
+  ( Evaluation (EvaluateUPLC),
+    debugGolden,
+    releaseGolden,
+  )
+import TH.Data (PTheseData (PThatData, PTheseData, PThisData))
 import Test.Tasty (TestTree, testGroup)
 
 goldens :: TestTree
@@ -19,7 +23,12 @@ goldens =
         EvaluateUPLC
         "Builtin call over case"
         "Compiled Case 2"
-        case2
+        case2,
+      debugGolden
+        EvaluateUPLC
+        "Shared case handlers"
+        "Compiled Case 3"
+        case3
     ]
 
 -- Cases
@@ -38,3 +47,9 @@ case2 ::
 case2 =
   let fields = pcon . PBCons (pfundamental $ BF.piData # pconstant 42) . pcon $ PBNil
    in pvalidateData (BF.pconstrData # pconstant 1 # fields)
+
+case3 :: Term (PTheseData PInteger PInteger :~> PInteger)
+case3 = plam1 $ \x -> pmatch x $ \case
+  PThisData _ -> BF.pheadList # pconstant [2]
+  PThatData _ -> BF.pheadList # pconstant [2]
+  PTheseData i j -> pfromData i #+ pfromData j
