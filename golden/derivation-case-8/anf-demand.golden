@@ -180,7 +180,7 @@ ANF Annotations:
  #32 := Inlined, required let-binds here: {}
  #33 := Inlined, required let-binds here: {Rank 0 -> {#31}}
  #34 := Inlined, required let-binds here: {}
- #35 := Let-bound strictly, required let-binds here: {}
+ #35 := Let-bound lazily, required let-binds here: {}
  #36 := Inlined, required let-binds here: {}
  #37 := Inlined, required let-binds here: {}
  #38 := Inlined, required let-binds here: {}

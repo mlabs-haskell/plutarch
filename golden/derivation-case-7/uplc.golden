@@ -21,49 +21,49 @@ in case
                  # bind_s
                  # ( AppendString
                      # (
-                         let bind_wb = (\mArg_f -> mArg_f # mArg_f)
-                                       # (\b c d ->
-                                           let bind_sb = <(\e ->
-                                                            case e
-                                                              [ bind_gb
-                                                              , bind_hb
-                                                              , bind_ib
-                                                              , bind_jb
-                                                              , bind_kb
-                                                              , bind_lb
-                                                              , bind_mb
-                                                              , bind_nb
-                                                              , bind_ob
-                                                              , bind_pb
-                                                              ]
-                                                          )
-                                                          # d>
-                                           in case
-                                                ( EqualsInteger
-                                                  # c
-                                                  # (0 :: Integer)
-                                                )
-                                                [ AppendString
-                                                  # ( b
-                                                      # b
-                                                      # ( QuotientInteger
-                                                          # c
-                                                          # (10 :: Integer)
-                                                        )
-                                                      # ( RemainderInteger
-                                                          # c
-                                                          # (10 :: Integer)
-                                                        )
-                                                    )
-                                                  # !bind_sb
-                                                , !bind_sb
-                                                ]
-                                         )
+                         let bind_wb = <(\mArg_f -> mArg_f # mArg_f)
+                                        # (\b c d ->
+                                            let bind_sb = <(\e ->
+                                                             case e
+                                                               [ bind_gb
+                                                               , bind_hb
+                                                               , bind_ib
+                                                               , bind_jb
+                                                               , bind_kb
+                                                               , bind_lb
+                                                               , bind_mb
+                                                               , bind_nb
+                                                               , bind_ob
+                                                               , bind_pb
+                                                               ]
+                                                           )
+                                                           # d>
+                                            in case
+                                                 ( EqualsInteger
+                                                   # c
+                                                   # (0 :: Integer)
+                                                 )
+                                                 [ AppendString
+                                                   # ( b
+                                                       # b
+                                                       # ( QuotientInteger
+                                                           # c
+                                                           # (10 :: Integer)
+                                                         )
+                                                       # ( RemainderInteger
+                                                           # c
+                                                           # (10 :: Integer)
+                                                         )
+                                                     )
+                                                   # !bind_sb
+                                                 , !bind_sb
+                                                 ]
+                                          )>
                          in case
                               (LessThanEqualsInteger # a # (-1 :: Integer))
                               [ case
                                   (EqualsInteger # a # (0 :: Integer))
-                                  [ bind_wb
+                                  [ !bind_wb
                                     # (QuotientInteger # a # (10 :: Integer))
                                     # (RemainderInteger # a # (10 :: Integer))
                                   , bind_gb
@@ -79,7 +79,7 @@ in case
                                            # !bind_dc
                                            # (0 :: Integer)
                                          )
-                                         [ bind_wb
+                                         [ !bind_wb
                                            # ( QuotientInteger
                                                # !bind_dc
                                                # (10 :: Integer)
