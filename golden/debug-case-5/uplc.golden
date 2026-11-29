@@ -6,12 +6,12 @@
             # ("[" :: String)
             # ( (\mArg_o -> mArg_o # mArg_o)
                 # (\d e f ->
-                    let bind_fb = <("0" :: String)>
+                    let bind_fb = ("0" :: String)
                     in let bind_vb = <(\mArg_n -> mArg_n # mArg_n)
                                       # (\j k l ->
                                           let bind_rb = <(\m ->
                                                            case m
-                                                             [ !bind_fb
+                                                             [ bind_fb
                                                              , ("1" :: String)
                                                              , ("2" :: String)
                                                              , ("3" :: String)
@@ -65,7 +65,7 @@
                                                        # i
                                                        # (10 :: Integer)
                                                      )
-                                                 , !bind_fb
+                                                 , bind_fb
                                                  ]
                                              , AppendString
                                                # ("-" :: String)
@@ -87,7 +87,7 @@
                                                               # !bind_cc
                                                               # (10 :: Integer)
                                                             )
-                                                        , !bind_fb
+                                                        , bind_fb
                                                         ]
                                                  )
                                              ]

@@ -31,6 +31,7 @@ module Plutarch.Backend.ANF
   )
 where
 
+import Control.Monad.Reader (MonadReader (ask, local), asks, runReader)
 import Control.Monad.State.Strict
   ( MonadState,
     State,
@@ -581,9 +582,233 @@ labelBind ::
   BindingType
 labelBind allBinds idealBindSites bind _ = case fromJust (Map.lookup bind idealBindSites) of
   Id bindSiteIx -> case allBinds NEVector.! bindSiteIx of
-    -- If our bind site is a `case`, we must bind lazy
-    ANFCase {} -> Lazily
+    -- If our bind site is a `case`, we check whether we have an error-free
+    -- constexpr (EFC). If so, we can bind strictly.
+    ANFCase {} ->
+      let asRef = AnId bind
+       in if runReader (isEFC allBinds asRef) Set.empty
+            then Strictly
+            else Lazily
+    -- If our bind site is not a `case`, we can always bind strictly
     _ -> Strictly
+
+isEFC ::
+  forall (m :: Type -> Type) (ann :: Type).
+  (MonadReader (Set Hash) m) =>
+  NonEmptyVector (ANFBind ann) ->
+  Ref ->
+  m Bool
+isEFC allBinds = go
+  where
+    go :: Ref -> m Bool
+    go = \case
+      -- Variables are only EFCs if they are bound inside an EFC. We keep track
+      -- of such bindings using our @Reader@ environment.
+      AVar h -> asks (Set.member h)
+      AnId (Id ix) -> case allBinds NEVector.! ix of
+        -- By itself, a leaf is always an EFC unless it is an error bind or a
+        -- chunk of compiled code. We have to make this assumption for safety,
+        -- as while we assume `LCompiled` fragments are closed, they may still
+        -- be erroring.
+        ANFLeaf ell -> case ell of
+          LError _ -> pure False
+          LCompiled _ _ -> pure False
+          _ -> pure True
+        -- A `force` or `delay` is an EFC if its body is
+        ANFForce _ r -> go r
+        ANFDelay _ r -> go r
+        -- A lambda is an EFC if its body is an EFC, aside from any arguments
+        -- the lambda itself binds.
+        ANFLam _ bvs body -> do
+          env <- ask
+          let newEnv = NEVector.foldl' addBoundVar env bvs
+          local (const newEnv) (go body)
+        -- A fixpoint is an EFC if its body is an EFC, aside from its `self`
+        -- argument.
+        ANFFix _ bv body -> local (Set.insert (bvToHash bv)) (go body)
+        -- An application is an EFC if:
+        --
+        -- 1. The function being applied is an EFC;
+        -- 2. All arguments are EFCs; and
+        -- 3. The function cannot error.
+        ANFApply _ f xs -> do
+          isEFCF <- go f
+          isEFCXs <- NEVector.and <$> traverse go xs
+          let funCannotError = can'tError f
+          pure $ isEFCF && isEFCXs && funCannotError
+        -- A `const` is an EFC if all its fields are
+        ANFConstr _ _ fields -> Vector.and <$> traverse go fields
+        -- A `case` is an EFC if the scrutinee is an EFC, all its handlers are
+        -- EFCs, and if no handler can error
+        ANFCase _ scrut handlers -> do
+          isEFCScrut <- go scrut
+          isEFCHandlers <- NEVector.and <$> traverse go handlers
+          let noHandlerErrors = NEVector.all can'tError handlers
+          pure $ isEFCScrut && isEFCHandlers && noHandlerErrors
+        -- A composition is an EFC if all the composed functions are EFCs.
+        ANFCompose _ components -> NEVector.and <$> traverse go components
+    addBoundVar :: Set Hash -> Maybe BoundVar -> Set Hash
+    addBoundVar acc = \case
+      Nothing -> acc
+      Just bv -> Set.insert (bvToHash bv) acc
+    can'tError :: Ref -> Bool
+    can'tError = \case
+      AVar _ -> True
+      AnId (Id ix) -> case allBinds NEVector.! ix of
+        -- Leaves cannot error unless they are either compiled code or one of a
+        -- specific set of builtins.
+        ANFLeaf ell -> case ell of
+          LCompiled _ _ -> False
+          LBuiltin _ f -> isErrorFreeBuiltin f
+          _ -> True
+        -- Force cannot error unless its body can. This specifically handles
+        -- polymorphic builtins.
+        ANFForce _ r -> can'tError r
+        -- Delays can never error, because we never evaluate them.
+        ANFDelay _ _ -> True
+        -- A lambda cannot error unless its body can.
+        ANFLam _ _ body -> can'tError body
+        -- A fixpoint cannot error unless its body can.
+        ANFFix _ _ body -> can'tError body
+        -- An application cannot error if none of its components can.
+        ANFApply _ f xs ->
+          let can'tErrorF = can'tError f
+              can'tErrorXs = NEVector.all can'tError xs
+           in can'tErrorF && can'tErrorXs
+        -- A `constr` can't error if none of its fields can.
+        ANFConstr _ _ fields -> Vector.all can'tError fields
+        -- A `case` can't error if neither the scrutinee, nor any handler,
+        -- can.
+        ANFCase _ scrut handlers ->
+          let can'tErrorScrut = can'tError scrut
+              can'tErrorHandlers = NEVector.all can'tError handlers
+           in can'tErrorScrut && can'tErrorHandlers
+        -- A composition can't error if none of the composed functions can.
+        ANFCompose _ components -> NEVector.all can'tError components
+
+isErrorFreeBuiltin :: PLC.DefaultFun -> Bool
+isErrorFreeBuiltin = \case
+  PLC.AddInteger -> True
+  PLC.SubtractInteger -> True
+  PLC.MultiplyInteger -> True
+  -- Division by zero
+  PLC.DivideInteger -> False
+  PLC.QuotientInteger -> False
+  PLC.RemainderInteger -> False
+  PLC.ModInteger -> False
+  PLC.EqualsInteger -> True
+  PLC.LessThanInteger -> True
+  PLC.LessThanEqualsInteger -> True
+  PLC.AppendByteString -> True
+  PLC.ConsByteString -> True
+  PLC.SliceByteString -> True
+  PLC.LengthOfByteString -> True
+  -- Out of bounds indexing
+  PLC.IndexByteString -> False
+  PLC.EqualsByteString -> True
+  PLC.LessThanByteString -> True
+  PLC.LessThanEqualsByteString -> True
+  PLC.Sha2_256 -> True
+  PLC.Sha3_256 -> True
+  PLC.Blake2b_256 -> True
+  -- Multiple formation requirements
+  PLC.VerifyEd25519Signature -> False
+  PLC.VerifyEcdsaSecp256k1Signature -> False
+  PLC.VerifySchnorrSecp256k1Signature -> False
+  PLC.AppendString -> True
+  PLC.EqualsString -> True
+  PLC.EncodeUtf8 -> True
+  -- Decoding errors
+  PLC.DecodeUtf8 -> False
+  PLC.IfThenElse -> True
+  PLC.ChooseUnit -> True
+  PLC.Trace -> True
+  PLC.FstPair -> True
+  PLC.SndPair -> True
+  PLC.ChooseList -> True
+  PLC.MkCons -> True
+  -- Empty argument
+  PLC.HeadList -> False
+  PLC.TailList -> False
+  PLC.NullList -> True
+  PLC.ChooseData -> True
+  PLC.ConstrData -> True
+  PLC.MapData -> True
+  PLC.ListData -> True
+  PLC.IData -> True
+  PLC.BData -> True
+  -- Formation requirements
+  PLC.UnConstrData -> False
+  PLC.UnMapData -> False
+  PLC.UnListData -> False
+  PLC.UnIData -> False
+  PLC.UnBData -> False
+  PLC.EqualsData -> True
+  PLC.SerialiseData -> True
+  PLC.MkPairData -> True
+  PLC.MkNilData -> True
+  PLC.MkNilPairData -> True
+  PLC.Bls12_381_G1_add -> True
+  PLC.Bls12_381_G1_neg -> True
+  PLC.Bls12_381_G1_scalarMul -> True
+  PLC.Bls12_381_G1_equal -> True
+  -- Formation requirements
+  PLC.Bls12_381_G1_hashToGroup -> False
+  PLC.Bls12_381_G1_compress -> False
+  PLC.Bls12_381_G1_uncompress -> False
+  PLC.Bls12_381_G2_add -> True
+  PLC.Bls12_381_G2_neg -> True
+  PLC.Bls12_381_G2_scalarMul -> True
+  PLC.Bls12_381_G2_equal -> True
+  -- Formation requirements
+  PLC.Bls12_381_G2_hashToGroup -> False
+  PLC.Bls12_381_G2_compress -> False
+  PLC.Bls12_381_G2_uncompress -> False
+  PLC.Bls12_381_millerLoop -> True
+  PLC.Bls12_381_mulMlResult -> True
+  PLC.Bls12_381_finalVerify -> True
+  PLC.Keccak_256 -> True
+  PLC.Blake2b_224 -> True
+  PLC.IntegerToByteString -> True
+  PLC.ByteStringToInteger -> True
+  PLC.AndByteString -> True
+  PLC.OrByteString -> True
+  PLC.XorByteString -> True
+  PLC.ComplementByteString -> True
+  -- Out of bounds
+  PLC.ReadBit -> False
+  PLC.WriteBits -> False
+  PLC.ReplicateByte -> True
+  PLC.ShiftByteString -> True
+  PLC.RotateByteString -> True
+  PLC.CountSetBits -> True
+  PLC.FindFirstSetBit -> True
+  PLC.Ripemd_160 -> True
+  -- Negative exponent
+  PLC.ExpModInteger -> False
+  -- Bounds
+  PLC.DropList -> False
+  PLC.LengthOfArray -> True
+  PLC.ListToArray -> True
+  -- Bounds
+  PLC.IndexArray -> False
+  PLC.Bls12_381_G1_multiScalarMul -> True
+  PLC.Bls12_381_G2_multiScalarMul -> True
+  PLC.InsertCoin -> True
+  PLC.LookupCoin -> True
+  -- Negative values
+  PLC.UnionValue -> False
+  PLC.ValueContains -> True
+  PLC.ValueData -> True
+  -- Formation requirements
+  PLC.UnValueData -> False
+  PLC.ScaleValue -> True
+  -- Bounds
+  PLC.MultiIndexArray -> False
+  PLC.Policies -> True
+  PLC.AssetCount -> True
+  PLC.KeepPolicies -> True
+  PLC.DropPolicies -> True
 
 rankBindings ::
   NonEmptyVector Dependencies ->
@@ -853,10 +1078,11 @@ collectVarDeps binds (Id i) = case binds NEVector.! i of
       AnId j -> collectVarDeps binds j
     combine :: Set Hash -> Ref -> Set Hash
     combine acc = Set.union acc . refToVars
-    bvToHash :: BoundVar -> Hash
-    bvToHash (BoundVar h _) = h
     bvsToHashes :: NonEmptyVector (Maybe BoundVar) -> Set Hash
     bvsToHashes = NEVector.foldl' (\acc -> maybe acc (\bv -> Set.insert (bvToHash bv) acc)) Set.empty
+
+bvToHash :: BoundVar -> Hash
+bvToHash (BoundVar h _) = h
 
 bvWithMultiplicity ::
   forall (a :: Type) (m :: Type -> Type).
