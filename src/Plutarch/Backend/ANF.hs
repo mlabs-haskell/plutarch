@@ -1,4 +1,5 @@
 {-# LANGUAGE ImpredicativeTypes #-}
+{-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ViewPatterns #-}
@@ -80,7 +81,7 @@ import Plutarch.Backend.AST
     Hash,
   )
 import Plutarch.Backend.AST qualified as AST
-import Plutarch.Backend.UPLC (BindingType (Lazily, Strictly), UPLCTerm)
+import Plutarch.Backend.UPLC (UPLCTerm)
 import Plutarch.Helpers.Pretty (customSet, prettyValueOf, (<:=>))
 import PlutusCore (Some (Some), ValueOf (ValueOf))
 import PlutusCore qualified as PLC
@@ -402,11 +403,14 @@ instance Pretty Rank where
   pretty = viaShow
 
 -- | Describes whether a given ANF bind will be `let`-bound later or not.
--- Additionally, if it should be bound, it specifies whether the bind should be
--- lazy or strict.
+-- Additionally, if it should be bound, specifies a \'binding map\':
+--
+-- * If this is empty, the binding is strict
+-- * Otherwise, it is lazy, with the map entries specifying the 'arm's where the
+--   lazy bindings are used, together with occurrence counts
 --
 -- @since 2.0.0
-data BindingStatus = ShouldBind BindingType | Shouldn'tBind
+data BindingStatus = ShouldBind (Map Id (NESet Id)) | Shouldn'tBind
   deriving stock
     ( -- | @since 2.0.0
       Show,
@@ -417,10 +421,17 @@ data BindingStatus = ShouldBind BindingType | Shouldn'tBind
 -- | @since 2.0.0
 instance Pretty BindingStatus where
   pretty = \case
-    ShouldBind x -> case x of
-      Strictly -> "Let-bound strictly"
-      Lazily -> "Let-bound lazily"
+    ShouldBind bindMap ->
+      if Map.null bindMap
+        then "Let-bound strictly"
+        else "Let-bound lazily: " <> customSet (fmap prettyKV . Map.toList $ bindMap)
     Shouldn'tBind -> "Inlined"
+    where
+      prettyKV :: forall (ann :: Type). (Id, NESet Id) -> Doc ann
+      prettyKV (specialLoc, occurrences) =
+        pretty specialLoc
+          <> " -> "
+          <> customSet (fmap pretty . GHC.toList $ occurrences)
 
 -- | Annotation for ANF binds with two pieces of information:
 --
@@ -578,12 +589,59 @@ labelBind ::
   Map Id Id ->
   Id ->
   NESet Id ->
-  BindingType
+  Map Id (NESet Id)
 labelBind allBinds idealBindSites bind _ = case fromJust (Map.lookup bind idealBindSites) of
   Id bindSiteIx -> case allBinds NEVector.! bindSiteIx of
-    -- If our bind site is a `case`, we must bind lazy
-    ANFCase {} -> Lazily
-    _ -> Strictly
+    -- `case`s might require a lazy bind
+    ANFCase _ scrut handlers ->
+      let useSitesScrut = getUseSites scrut
+          useSitesHandlers = NEVector.map getUseSites handlers
+       in if
+            -- If the bind is a dep of the scrutinee, we have to evaluate no
+            -- matter what, so we might as well bind strict.
+            | not . Set.null $ useSitesScrut -> Map.empty
+            -- If the bind is a dep of every handler, we have to evaluate no
+            -- matter what, so we might as well bind strict.
+            | NEVector.all (not . Set.null) useSitesHandlers -> Map.empty
+            -- Go through all of the handlers, mark them as special locations,
+            -- and associate all of the found occurrences to each of them.
+            | otherwise -> NEVector.foldl' buildBindInfo Map.empty . NEVector.zip handlers $ useSitesHandlers
+    -- If our bind site is not a `case`, we can always bind strictly.
+    _ -> Map.empty
+    where
+      getUseSites :: Ref -> Set Id
+      getUseSites = \case
+        AVar _ -> Set.empty
+        anId@(AnId i) ->
+          -- We perform this check only at the 'topmost level' to deal with the
+          -- possibility that a handler _is_ a `let`-bind. Subsequently, we
+          -- never count ourselves.
+          if i == bind
+            then Set.singleton i
+            else go anId
+      go :: Ref -> Set Id
+      go = \case
+        AVar _ -> Set.empty
+        AnId i@(Id ix) -> case allBinds NEVector.! ix of
+          ANFLeaf _ -> Set.empty
+          ANFForce _ r -> checkUse i r
+          ANFDelay _ r -> checkUse i r
+          ANFLam _ _ body -> checkUse i body
+          ANFFix _ _ body -> checkUse i body
+          ANFApply _ f xs -> NEVector.foldl' Set.union (checkUse i f) . fmap (checkUse i) $ xs
+          ANFConstr _ _ fields -> Vector.foldl' Set.union Set.empty . fmap (checkUse i) $ fields
+          ANFCase _ scrut handlers -> NEVector.foldl' Set.union (checkUse i scrut) . fmap (checkUse i) $ handlers
+          ANFCompose _ components -> NEVector.foldl' Set.union Set.empty . fmap (checkUse i) $ components
+      checkUse :: Id -> Ref -> Set Id
+      checkUse loc = \case
+        AVar _ -> Set.empty
+        aRef@(AnId i) -> if i == bind then Set.singleton loc else go aRef
+      buildBindInfo :: Map Id (NESet Id) -> (Ref, Set Id) -> Map Id (NESet Id)
+      buildBindInfo acc (r, occurrences) = case r of
+        AVar _ -> acc
+        AnId specialLoc -> case NESet.nonEmptySet occurrences of
+          Nothing -> acc
+          Just occurrences' -> Map.insert specialLoc occurrences' acc
 
 rankBindings ::
   NonEmptyVector Dependencies ->
@@ -635,14 +693,15 @@ toBindingsBySite = Map.foldrWithKey go Map.empty
 
 -- Construct the final analysis.
 analyze ::
-  Map Id BindingType ->
+  Map Id (Map Id (NESet Id)) ->
   Map Id (NEMap Rank (NESet Id)) ->
   Int ->
   ANFBind Dependencies ->
   ANFBind Analysis
-analyze candidatesByType rankedBindings bindIx bind = case Map.lookup (Id bindIx) rankedBindings of
-  Nothing -> Analysis status Map.empty <$ bind
-  Just toLetBind -> Analysis status (NEMap.toMap toLetBind) <$ bind
+analyze candidatesByType rankedBindings bindIx bind =
+  case Map.lookup (Id bindIx) rankedBindings of
+    Nothing -> Analysis status Map.empty <$ bind
+    Just toLetBind -> Analysis status (NEMap.toMap toLetBind) <$ bind
   where
     status :: BindingStatus
     status = maybe Shouldn'tBind ShouldBind . Map.lookup (Id bindIx) $ candidatesByType
