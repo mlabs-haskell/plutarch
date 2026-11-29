@@ -1,20 +1,20 @@
-\uk vk ->
-  let mArg_wk = \xk yk ->
+\nm om ->
+  let mArg_pm = \qm rm ->
                   case
-                    (EqualsInteger # uk # (1 :: Integer))
-                    [ let bind_zk = <(\cse_al ->
-                                       MultiplyInteger # cse_al # cse_al
+                    (EqualsInteger # nm # (1 :: Integer))
+                    [ let bind_sm = <(\cse_tm ->
+                                       MultiplyInteger # cse_tm # cse_tm
                                      )
-                                     # ( xk
-                                         # xk
+                                     # ( qm
+                                         # qm
                                          # ( QuotientInteger
-                                             # yk
+                                             # rm
                                              # (2 :: Integer)
                                            )
                                        )>
                       in case
-                           (RemainderInteger # yk # (2 :: Integer))
-                           [!bind_zk, MultiplyInteger # !bind_zk # vk]
-                    , vk
+                           (RemainderInteger # rm # (2 :: Integer))
+                           [!bind_sm, MultiplyInteger # !bind_sm # om]
+                    , om
                     ]
-  in mArg_wk # mArg_wk # uk
+  in mArg_pm # mArg_pm # nm

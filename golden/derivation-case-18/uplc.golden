@@ -1,61 +1,42 @@
-(\mArg_e -> mArg_e # mArg_e)
-# (\a b c ->
-    let bind_m = <\unused_f unused_f -> ERROR>
-    in case b
-         [ \d -> case d [!bind_m, c]
-         , \g ->
-             case g
-               [ \h i ->
-                   (\unused_f ->
-                     case i [\k l -> a # a # k # (case l [!bind_m, c])]
-                   )
-                   # (UnIData # h)
-               ]
-         ]
-  )
-# ( ConstrData
-    # (1 :: Integer)
-    # (
-        let bind_gb = !MkCons
-        in bind_gb
-           # (IData # (1 :: Integer))
-           # (
-               let bind_mb = ([] :: [Data])
-               in bind_gb
-                  # ( ConstrData
-                      # (1 :: Integer)
-                      # ( bind_gb
-                          # (IData # (2 :: Integer))
-                          # ( bind_gb
-                              # (ConstrData # (0 :: Integer) # bind_mb)
-                              # bind_mb
-                            )
-                        )
-                    )
-                  # bind_mb
-             )
-      )
-  )
-# ( ConstrData
-    # (1 :: Integer)
-    # (
-        let bind_gb = !MkCons
-        in bind_gb
-           # (IData # (1 :: Integer))
-           # (
-               let bind_mb = ([] :: [Data])
-               in bind_gb
-                  # ( ConstrData
-                      # (1 :: Integer)
-                      # ( bind_gb
-                          # (IData # (2 :: Integer))
-                          # ( bind_gb
-                              # (ConstrData # (0 :: Integer) # bind_mb)
-                              # bind_mb
-                            )
-                        )
-                    )
-                  # bind_mb
-             )
-      )
-  )
+let bind_tb = ConstrData
+              # (1 :: Integer)
+              # (
+                  let bind_gb = !MkCons
+                  in bind_gb
+                     # (IData # (1 :: Integer))
+                     # (
+                         let bind_mb = ([] :: [Data])
+                         in bind_gb
+                            # ( ConstrData
+                                # (1 :: Integer)
+                                # ( bind_gb
+                                    # (IData # (2 :: Integer))
+                                    # ( bind_gb
+                                        # ( ConstrData
+                                            # (0 :: Integer)
+                                            # bind_mb
+                                          )
+                                        # bind_mb
+                                      )
+                                  )
+                              )
+                            # bind_mb
+                       )
+                )
+in (\mArg_e -> mArg_e # mArg_e)
+   # (\a b c ->
+       let bind_m = <\unused_f unused_f -> ERROR>
+       in case b
+            [ \d -> case d [!bind_m, c]
+            , \g ->
+                case g
+                  [ \h i ->
+                      (\unused_f ->
+                        case i [\k l -> a # a # k # (case l [!bind_m, c])]
+                      )
+                      # (UnIData # h)
+                  ]
+            ]
+     )
+   # bind_tb
+   # bind_tb
