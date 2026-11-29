@@ -115,5 +115,5 @@ ANF Annotations:
  #33 := Inlined, required let-binds here: {}
  #34 := Inlined, required let-binds here: {Rank 0 -> {#31}}
  #35 := Inlined, required let-binds here: {Rank 0 -> {#25}}
- #36 := Inlined, required let-binds here: {}
- #37 := Inlined, required let-binds here: {}
+ #36 := Let-bound strictly, required let-binds here: {}
+ #37 := Inlined, required let-binds here: {Rank 0 -> {#36}}

@@ -26,10 +26,13 @@ ANF Annotations:
  #0 := No dependencies
  #1 := No dependencies
  #2 := No dependencies
- #3 := Direct: {#1, #2}, indirect: {}
- #4 := Direct: {#3}, indirect: {#1, #2}
+ #3 := Direct: {#1 (1 occurrences), #2 (1 occurrences)}, indirect: {}
+ #4 := Direct: {#3 (1 occurrences)}, indirect: {#1, #2}
  #5 := No dependencies
- #6 := Direct: {#4, #5}, indirect: {#1, #2, #3}
+ #6 := Direct: {#4 (1 occurrences), #5 (1 occurrences)}, indirect: {#1, #2, #3}
  #7 := No dependencies
- #8 := Direct: {#4, #7}, indirect: {#1, #2, #3}
- #9 := Direct: {#0, #6, #8}, indirect: {#1, #2, #3, #4, #5, #7}
+ #8 := Direct: {#4 (1 occurrences), #7 (1 occurrences)}, indirect: {#1, #2, #3}
+ #9 := Direct: { #0 (1 occurrences)
+               ,  #6 (1 occurrences)
+               ,  #8 (1 occurrences)
+               }, indirect: {#1, #2, #3, #4, #5, #7}

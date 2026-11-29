@@ -36,31 +36,36 @@ ANF Binds:
 
 ANF Annotations:
  #0 := No dependencies
- #1 := Direct: {#0}, indirect: {}
+ #1 := Direct: {#0 (1 occurrences)}, indirect: {}
  #2 := No dependencies
- #3 := Direct: {#1, #2}, indirect: {#0}
+ #3 := Direct: {#1 (1 occurrences), #2 (1 occurrences)}, indirect: {#0}
  #4 := No dependencies
- #5 := Direct: {#4}, indirect: {}
- #6 := Direct: {#2, #5}, indirect: {#4}
- #7 := Direct: {#3, #6}, indirect: {#0, #1, #2, #4, #5}
- #8 := Direct: {#7}, indirect: {#0, #1, #2, #3, #4, #5, #6}
+ #5 := Direct: {#4 (1 occurrences)}, indirect: {}
+ #6 := Direct: {#2 (1 occurrences), #5 (1 occurrences)}, indirect: {#4}
+ #7 := Direct: {#3 (1 occurrences), #6 (1 occurrences)}, indirect: { #0
+                                                                   ,  #1
+                                                                   ,  #2
+                                                                   ,  #4
+                                                                   ,  #5
+                                                                   }
+ #8 := Direct: {#7 (1 occurrences)}, indirect: {#0, #1, #2, #3, #4, #5, #6}
  #9 := No dependencies
- #10 := Direct: {#9}, indirect: {}
- #11 := Direct: {#10}, indirect: {#9}
- #12 := Direct: {#11}, indirect: {#9, #10}
- #13 := Direct: {#12}, indirect: {#9, #10, #11}
- #14 := Direct: {#13}, indirect: {#9, #10, #11, #12}
- #15 := Direct: {#8, #14}, indirect: { #0
-                                     ,  #1
-                                     ,  #2
-                                     ,  #3
-                                     ,  #4
-                                     ,  #5
-                                     ,  #6
-                                     ,  #7
-                                     ,  #9
-                                     ,  #10
-                                     ,  #11
-                                     ,  #12
-                                     ,  #13
-                                     }
+ #10 := Direct: {#9 (1 occurrences)}, indirect: {}
+ #11 := Direct: {#10 (1 occurrences)}, indirect: {#9}
+ #12 := Direct: {#11 (1 occurrences)}, indirect: {#9, #10}
+ #13 := Direct: {#12 (1 occurrences)}, indirect: {#9, #10, #11}
+ #14 := Direct: {#13 (1 occurrences)}, indirect: {#9, #10, #11, #12}
+ #15 := Direct: {#8 (1 occurrences), #14 (1 occurrences)}, indirect: { #0
+                                                                     ,  #1
+                                                                     ,  #2
+                                                                     ,  #3
+                                                                     ,  #4
+                                                                     ,  #5
+                                                                     ,  #6
+                                                                     ,  #7
+                                                                     ,  #9
+                                                                     ,  #10
+                                                                     ,  #11
+                                                                     ,  #12
+                                                                     ,  #13
+                                                                     }

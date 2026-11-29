@@ -5,10 +5,11 @@
         case c
           [ \d e ->
               let bind_j = <!HeadList>
-              in case b
-                   [ !bind_j # ([2] :: [Integer])
-                   , !bind_j # ([2] :: [Integer])
-                   , AddInteger # (UnIData # d) # (UnIData # (!bind_j # e))
-                   ]
+              in let bind_l = <!bind_j # ([2] :: [Integer])>
+                 in case b
+                      [ !bind_l
+                      , !bind_l
+                      , AddInteger # (UnIData # d) # (UnIData # (!bind_j # e))
+                      ]
           ]
     ]

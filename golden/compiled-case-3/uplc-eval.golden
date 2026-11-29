@@ -5,11 +5,14 @@
         case c
           [ \d e ->
               (\bind_f ->
-                case b
-                  [ !bind_f # ([2] :: [Integer])
-                  , !bind_f # ([2] :: [Integer])
-                  , AddInteger # (UnIData # d) # (UnIData # (!bind_f # e))
-                  ]
+                (\bind_g ->
+                  case b
+                    [ !bind_g
+                    , !bind_g
+                    , AddInteger # (UnIData # d) # (UnIData # (!bind_f # e))
+                    ]
+                )
+                # <!bind_f # ([2] :: [Integer])>
               )
               # <!HeadList>
           ]
