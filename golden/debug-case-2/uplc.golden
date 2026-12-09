@@ -1,8 +1,8 @@
 let bind_h = (-12345 :: Integer)
     bind_v = <("0" :: String)>
-in let bind_nb = <(\mArg_e -> mArg_e # mArg_e)
+in let bind_lb = <(\mArg_e -> mArg_e # mArg_e)
                   # (\a b c ->
-                      let bind_jb = (\d ->
+                      let bind_hb = (\d ->
                                       case d
                                         [ !bind_v
                                         , ("1" :: String)
@@ -25,15 +25,15 @@ in let bind_nb = <(\mArg_e -> mArg_e # mArg_e)
                                  # (QuotientInteger # b # (10 :: Integer))
                                  # (RemainderInteger # b # (10 :: Integer))
                                )
-                             # bind_jb
-                           , bind_jb
+                             # bind_hb
+                           , bind_hb
                            ]
                     )>
    in case
         (LessThanEqualsInteger # bind_h # (-1 :: Integer))
         [ case
             (EqualsInteger # bind_h # (0 :: Integer))
-            [ !bind_nb
+            [ !bind_lb
               # (QuotientInteger # bind_h # (10 :: Integer))
               # (RemainderInteger # bind_h # (10 :: Integer))
             , !bind_v
@@ -41,12 +41,12 @@ in let bind_nb = <(\mArg_e -> mArg_e # mArg_e)
         , AppendString
           # ("-" :: String)
           # (
-              let bind_ub = SubtractInteger # (0 :: Integer) # bind_h
+              let bind_sb = SubtractInteger # (0 :: Integer) # bind_h
               in case
-                   (EqualsInteger # bind_ub # (0 :: Integer))
-                   [ !bind_nb
-                     # (QuotientInteger # bind_ub # (10 :: Integer))
-                     # (RemainderInteger # bind_ub # (10 :: Integer))
+                   (EqualsInteger # bind_sb # (0 :: Integer))
+                   [ !bind_lb
+                     # (QuotientInteger # bind_sb # (10 :: Integer))
+                     # (RemainderInteger # bind_sb # (10 :: Integer))
                    , !bind_v
                    ]
             )

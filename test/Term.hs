@@ -2,6 +2,7 @@ module Term (goldens) where
 
 import Data.Kind (Type)
 import Plutarch.Prelude
+import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Test.Golden
   ( Evaluation (Don'tEvaluateUPLC, EvaluateUPLC),
     releaseGolden,
@@ -18,7 +19,8 @@ goldens =
       releaseGolden EvaluateUPLC "pif a then (b c) else (d e)" "Term Case 4" case4,
       releaseGolden EvaluateUPLC "sum 0 .. 9" "Term Case 5" case5,
       releaseGolden Don'tEvaluateUPLC "parallel let" "Term Case 6" case6,
-      releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7
+      releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7,
+      releaseGolden EvaluateUPLC "shared force in a case arm" "Term Case 8" case8
     ]
 
 -- Cases
@@ -72,3 +74,14 @@ case7 = plam1 $ \x ->
   let squareX = x #* x
       doubleSquareX = squareX #+ squareX
    in doubleSquareX #+ doubleSquareX
+
+-- \a b d ->
+--   let x = unIData d
+--     in if a then (x + 1) * (x + 2) else (if b then 0 else x + 3)
+case8 :: Term (PBool :~> PBool :~> PData :~> PInteger)
+case8 = plam3 $ \a b d ->
+  let x = BF.punIData # d
+   in pif
+        a
+        ((x #+ pconstant 1) #* (x #+ pconstant 2))
+        (pif b (pconstant 0) (x #+ pconstant 3))

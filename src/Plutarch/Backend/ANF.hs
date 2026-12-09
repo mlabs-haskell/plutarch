@@ -28,6 +28,7 @@ module Plutarch.Backend.ANF
     getANFBindAnn,
     analyzeDeps,
     fullPipeline,
+    mustEvaluate,
   )
 where
 
@@ -603,9 +604,40 @@ labelBind allBinds allDeps idealBindSites = \bind users ->
           Just uses <- [NESet.nonEmptySet (armUses bind users arm)]
           pure (arm, uses)
   where
-    -- `mustEval ! i` holds the binds that are always computed when bind `i` is
-    -- computed, including `i` itself. E.g. computing `f a b` computes `f`, `a`
-    -- and `b`, but computing `\x -> body` doesn't compute `body`.
+    mustEval :: Vector (Set Id)
+    mustEval = mustEvaluate allBinds
+    children :: ANFBind ann -> [Ref]
+    children = \case
+      ANFLeaf _ -> []
+      ANFForce _ r -> [r]
+      ANFDelay _ r -> [r]
+      ANFLam _ _ body -> [body]
+      ANFFix _ _ body -> [body]
+      ANFApply _ f xs -> f : NEVector.toList xs
+      ANFConstr _ _ fields -> Vector.toList fields
+      ANFCase _ scrut handlers -> scrut : NEVector.toList handlers
+      ANFCompose _ components -> NEVector.toList components
+    -- The binds under `arm` (inclusive) that use `bind` directly. If the arm is
+    -- the bind itself, it counts as its own use site.
+    armUses :: Id -> NESet Id -> Id -> Set Id
+    armUses bind users arm@(Id armIx)
+      | arm == bind = Set.singleton arm
+      | otherwise = case allDeps NEVector.! armIx of
+          NoDeps -> Set.empty
+          Deps dir indir ->
+            Set.intersection (NESet.toSet users) . Set.insert arm $ Set.union (NESet.toSet dir) indir
+
+-- | @mustEvaluate binds ! i@ holds the binds that are always computed when bind
+-- @i@ is computed, including @i@ itself. E.g. computing @f a b@ computes @f@,
+-- @a@ and @b@, but computing @\\x -> body@ doesn't compute @body@.
+--
+-- @since 2.0.0
+mustEvaluate ::
+  forall (ann :: Type).
+  NonEmptyVector (ANFBind ann) ->
+  Vector (Set Id)
+mustEvaluate allBinds = mustEval
+  where
     mustEval :: Vector (Set Id)
     mustEval = Vector.generate (NEVector.length allBinds) $ \ix ->
       Set.insert (Id ix) $ case allBinds NEVector.! ix of
@@ -635,26 +667,6 @@ labelBind allBinds allDeps idealBindSites = \bind users ->
           NEVector.length xs >= NEVector.length bvs ->
             refEval body
       _ -> Set.empty
-    children :: ANFBind ann -> [Ref]
-    children = \case
-      ANFLeaf _ -> []
-      ANFForce _ r -> [r]
-      ANFDelay _ r -> [r]
-      ANFLam _ _ body -> [body]
-      ANFFix _ _ body -> [body]
-      ANFApply _ f xs -> f : NEVector.toList xs
-      ANFConstr _ _ fields -> Vector.toList fields
-      ANFCase _ scrut handlers -> scrut : NEVector.toList handlers
-      ANFCompose _ components -> NEVector.toList components
-    -- The binds under `arm` (inclusive) that use `bind` directly. If the arm is
-    -- the bind itself, it counts as its own use site.
-    armUses :: Id -> NESet Id -> Id -> Set Id
-    armUses bind users arm@(Id armIx)
-      | arm == bind = Set.singleton arm
-      | otherwise = case allDeps NEVector.! armIx of
-          NoDeps -> Set.empty
-          Deps dir indir ->
-            Set.intersection (NESet.toSet users) . Set.insert arm $ Set.union (NESet.toSet dir) indir
 
 rankBindings ::
   NonEmptyVector Dependencies ->

@@ -24,6 +24,8 @@ module Plutarch.Backend.UPLC
     uplcMCombinator,
     rewriteUniques,
     substituteVarFor,
+    substituteForcedVar,
+    countForcedVar,
     optimizeUplc,
   )
 where
@@ -276,6 +278,50 @@ substituteVarFor name (UPLCTerm toSub) (UPLCTerm t) = UPLCTerm . go $ t
       t'@(UPLC.Error _) -> t'
       UPLC.Constr ann tag fields -> UPLC.Constr ann tag (fmap go fields)
       UPLC.Case ann scrut handlers -> UPLC.Case ann (go scrut) (fmap go handlers)
+
+-- | @substituteForcedVar x x' t@ replaces every @force x@ in @t@ with @x'@.
+--
+-- @since 2.0.0
+substituteForcedVar :: UPLC.Name -> UPLC.Name -> UPLCTerm -> UPLCTerm
+substituteForcedVar name name' (UPLCTerm t) = UPLCTerm . go $ t
+  where
+    go ::
+      UPLC.Term UPLC.Name UPLC.DefaultUni UPLC.DefaultFun UPLCForm ->
+      UPLC.Term UPLC.Name UPLC.DefaultUni UPLC.DefaultFun UPLCForm
+    go = \case
+      UPLC.Force _ (UPLC.Var ann n) | n == name -> UPLC.Var ann name'
+      t'@(UPLC.Var _ _) -> t'
+      UPLC.LamAbs ann n body -> UPLC.LamAbs ann n (go body)
+      UPLC.Apply ann f x -> UPLC.Apply ann (go f) (go x)
+      UPLC.Force ann body -> UPLC.Force ann (go body)
+      UPLC.Delay ann body -> UPLC.Delay ann (go body)
+      t'@(UPLC.Constant _ _) -> t'
+      t'@(UPLC.Builtin _ _) -> t'
+      t'@(UPLC.Error _) -> t'
+      UPLC.Constr ann tag fields -> UPLC.Constr ann tag (fmap go fields)
+      UPLC.Case ann scrut handlers -> UPLC.Case ann (go scrut) (fmap go handlers)
+
+-- | Counts the occurrences of @force x@ in a term.
+--
+-- @since 2.0.0
+countForcedVar :: UPLC.Name -> UPLCTerm -> Int
+countForcedVar name (UPLCTerm t) = go t
+  where
+    go ::
+      UPLC.Term UPLC.Name UPLC.DefaultUni UPLC.DefaultFun UPLCForm ->
+      Int
+    go = \case
+      UPLC.Force _ (UPLC.Var _ n) | n == name -> 1
+      UPLC.Var _ _ -> 0
+      UPLC.LamAbs _ _ body -> go body
+      UPLC.Apply _ f x -> go f + go x
+      UPLC.Force _ body -> go body
+      UPLC.Delay _ body -> go body
+      UPLC.Constant _ _ -> 0
+      UPLC.Builtin _ _ -> 0
+      UPLC.Error _ -> 0
+      UPLC.Constr _ _ fields -> sum (fmap go fields)
+      UPLC.Case _ scrut handlers -> go scrut + sum (fmap go handlers)
 
 -- | @since 2.0.0
 optimizeUplc :: UPLCTerm -> Either UPLC.FreeVariableError UPLCTerm

@@ -8,16 +8,16 @@
              # ("PSOPCons {\n" :: String)
              # (
                  let bind_q = (", " :: String)
-                     bind_lc = ("\n" :: String)
+                     bind_jc = ("\n" :: String)
                  in AppendString
                     # ( AppendString
                         # bind_q
                         # ( AppendString
                             # (
                                 let bind_eb = <("0" :: String)>
-                                in let bind_wb = <(\mArg_i -> mArg_i # mArg_i)
+                                in let bind_ub = <(\mArg_i -> mArg_i # mArg_i)
                                                   # (\e f g ->
-                                                      let bind_sb = (\h ->
+                                                      let bind_qb = (\h ->
                                                                       case h
                                                                         [ !bind_eb
                                                                         , ("1" :: String)
@@ -51,8 +51,8 @@
                                                                      # (10 :: Integer)
                                                                    )
                                                                )
-                                                             # bind_sb
-                                                           , bind_sb
+                                                             # bind_qb
+                                                           , bind_qb
                                                            ]
                                                     )>
                                    in case
@@ -62,7 +62,7 @@
                                         )
                                         [ case
                                             (EqualsInteger # c # (0 :: Integer))
-                                            [ !bind_wb
+                                            [ !bind_ub
                                               # ( QuotientInteger
                                                   # c
                                                   # (10 :: Integer)
@@ -76,21 +76,21 @@
                                         , AppendString
                                           # ("-" :: String)
                                           # (
-                                              let bind_dc = SubtractInteger
+                                              let bind_bc = SubtractInteger
                                                             # (0 :: Integer)
                                                             # c
                                               in case
                                                    ( EqualsInteger
-                                                     # bind_dc
+                                                     # bind_bc
                                                      # (0 :: Integer)
                                                    )
-                                                   [ !bind_wb
+                                                   [ !bind_ub
                                                      # ( QuotientInteger
-                                                         # bind_dc
+                                                         # bind_bc
                                                          # (10 :: Integer)
                                                        )
                                                      # ( RemainderInteger
-                                                         # bind_dc
+                                                         # bind_bc
                                                          # (10 :: Integer)
                                                        )
                                                    , !bind_eb
@@ -98,13 +98,13 @@
                                             )
                                         ]
                               )
-                            # bind_lc
+                            # bind_jc
                           )
                       )
                     # ( AppendString
                         # ( AppendString
                             # bind_q
-                            # (AppendString # (a # a # d) # bind_lc)
+                            # (AppendString # (a # a # d) # bind_jc)
                           )
                         # !bind_n
                       )

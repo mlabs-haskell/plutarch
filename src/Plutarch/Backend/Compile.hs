@@ -65,6 +65,7 @@ import Plutarch.Backend.ANF
     Rank,
     Ref (AVar, AnId),
     getANFBindAnn,
+    mustEvaluate,
   )
 import Plutarch.Backend.AST
   ( Hash (Hash),
@@ -72,8 +73,10 @@ import Plutarch.Backend.AST
 import Plutarch.Backend.UPLC
   ( BindingType (Lazily, Strictly),
     UPLCTerm,
+    countForcedVar,
     optimizeUplc,
     rewriteUniques,
+    substituteForcedVar,
     substituteVarFor,
     uplcApply,
     uplcApply1,
@@ -144,10 +147,13 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
       -- name for each of these, in addition to the name we'd give to the bind
       -- being so `let`-bound. Thus, any given `Id` is given at least one name,
       -- but it might be given several.
-      namedBinds = fst . evalRWS (NEVector.mapM nameBind rewrittenBinds) usedNames $ lastFresh''
+      namedBinds = fst . evalRWS (NEVector.imapM (nameBind (mustEvaluate rewrittenBinds)) rewrittenBinds) usedNames $ lastFresh''
+      -- For each arm, the lazy binds it forces only once, together with the
+      -- names of their forced values.
+      armForces = NEVector.foldl' collectArmForces Map.empty namedBinds
       -- Set up our compilation environment with everything we just put
       -- together.
-      compileEnv = CompileEnv namedBinds fixpointNameMap compositionNameMap unusedParamName mIdentity
+      compileEnv = CompileEnv namedBinds fixpointNameMap compositionNameMap unusedParamName mIdentity armForces
       compileState = CompileState Map.empty Map.empty
       -- Compile all binds
       compiled = runCompileM compile compileEnv compileState
@@ -181,6 +187,15 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
     mkUnusedName = do
       fresh <- untilM getFresh (asks . Set.notMember)
       pure . mkName "unused" $ fresh
+    -- Collects, for each arm, the lazy binds it should force once on entry: for
+    -- a bind `x` given a forced-value name `x'` in some arm, adds `(x, x')` to
+    -- that arm's list.
+    collectArmForces ::
+      Map Id [(PLC.Name, PLC.Name)] ->
+      (PLC.Name, Map Id PLC.Name, ANFBind Analysis) ->
+      Map Id [(PLC.Name, PLC.Name)]
+    collectArmForces acc (x, extraNames, _) =
+      Map.foldrWithKey (\arm x' -> Map.insertWith (<>) arm [(x, x')]) acc extraNames
     isAffine :: Bool
     isAffine = NEVector.all ((\(Analysis shouldBind _) -> shouldBind == Shouldn'tBind) . getANFBindAnn) binds
     preEval :: (HasCallStack) => UPLCTerm -> UPLCTerm
@@ -298,7 +313,10 @@ data CompileEnv = CompileEnv
     -- A unique name for unused function parameters
     ceUnusedParamName :: PLC.Name,
     -- Whether the identify functions occurs, and if so, where
-    ceTheIdentity :: Maybe Id
+    ceTheIdentity :: Maybe Id,
+    -- For each arm, pairs `(x, x')` of lazy binds to force once on entry, as
+    -- `let x' = force x in ...`, instead of at every use
+    ceArmForces :: Map Id [(PLC.Name, PLC.Name)]
   }
 
 data CompileState = CompileState
@@ -344,13 +362,14 @@ mkName t = PLC.Name t . PLC.Unique
 -- each arm that uses it more than once, for the forced value shared in that
 -- arm.
 --
--- FIXME: We count use sites, not evaluations. If the uses are in nested
--- branches (or under a lambda or `delay`), forcing on arm entry may evaluate
--- the bind on paths that never need it.
+-- We only do this for arms that always evaluate the bind, as forcing it on arm
+-- entry would otherwise evaluate it on paths that never need it.
 nameBind ::
+  Vector.Vector (Set Id) ->
+  Int ->
   ANFBind Analysis ->
   RWS (Set Int) () Int (PLC.Name, Map Id PLC.Name, ANFBind Analysis)
-nameBind bind = do
+nameBind mustEval bindIx bind = do
   -- Find a name for the bind itself
   fresh <- untilM getFresh (asks . Set.notMember)
   -- Check whether the bind needs to be `let`-bound at some point in the future.
@@ -370,7 +389,10 @@ nameBind bind = do
         -- site and see if there is more than one occurrence. If so, assign that
         -- site a unique name for the upcoming `force`.
         else do
-          let multiUseSites = Map.filter (\ess -> NESet.size ess > 1) bindingType
+          let multiUseSites =
+                Map.filterWithKey
+                  (\(Id armIx) ess -> NESet.size ess > 1 && Set.member (Id bindIx) (mustEval Vector.! armIx))
+                  bindingType
           extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) multiUseSites
           pure (mkName "bind" fresh, extraNames, bind)
 
@@ -398,7 +420,14 @@ compile = do
       withStrictness <- traverse addBindStrictness toBindAsList
       withLetBinds <- foldrM doLetBind compiledCode withStrictness
       let ourId = Id bindIx
-      modify (cacheCode shouldBind ourId withLetBinds)
+      armForces <- asks (Map.findWithDefault [] ourId . ceArmForces)
+      let withSharedForces = foldr shareForce withLetBinds armForces
+      modify (cacheCode shouldBind ourId withSharedForces)
+    shareForce :: (UPLC.Name, UPLC.Name) -> UPLCTerm -> UPLCTerm
+    shareForce (x, x') code
+      | countForcedVar x code >= 2 =
+          uplcLet x' (uplcForce (uplcVar x)) Strictly (substituteForcedVar x x' code)
+      | otherwise = code
     addBindStrictness :: (Rank, NESet Id) -> m (NESet (Id, BindingType))
     addBindStrictness (_, seqBinds) = do
       binds <- asks (NEVector.map (\(_, _, b) -> b) . ceBinds)
