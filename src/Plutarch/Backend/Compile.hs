@@ -364,6 +364,11 @@ mkName t = PLC.Name t . PLC.Unique
 --
 -- We only do this for arms that always evaluate the bind, as forcing it on arm
 -- entry would otherwise evaluate it on paths that never need it.
+--
+-- TODO: If an arm uses the bind only behind a nested branch (e.g. `if c then
+-- f x + g x else 0`), we don't share the force at all. We could instead look
+-- inside the arm for the deepest node that always evaluates the bind, and share
+-- the force there.
 nameBind ::
   Vector.Vector (Set Id) ->
   Int ->
