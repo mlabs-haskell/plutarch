@@ -6,16 +6,16 @@
           [ \d e ->
               (\bind_f ->
                 case b
-                  [ AddInteger # !bind_f # !bind_f
-                  , AddInteger # !bind_f # !bind_f
+                  [ AddInteger # bind_f # bind_f
+                  , AddInteger # bind_f # bind_f
                   , AddInteger
-                    # !bind_f
+                    # bind_f
                     # ( MultiplyInteger
                         # (UnIData # (!HeadList # e))
                         # (UnIData # (!HeadList # e))
                       )
                   ]
               )
-              # <MultiplyInteger # (UnIData # d) # (UnIData # d)>
+              # (MultiplyInteger # (UnIData # d) # (UnIData # d))
           ]
     ]

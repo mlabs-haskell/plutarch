@@ -41,7 +41,6 @@ tags.mtime
 /obj/
 Build
 INSTALL
-Makefile
 Makefile.in
 Vagrantfile
 aclocal.m4
@@ -171,3 +170,4 @@ testing
 .direnv
 .pre-commit-config.yaml
 /sources/
+/.claude/

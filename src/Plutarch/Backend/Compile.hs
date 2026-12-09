@@ -1,9 +1,5 @@
-{-# LANGUAGE DataKinds #-}
-{-# LANGUAGE MultiParamTypeClasses #-}
-{-# LANGUAGE OverloadedLabels #-}
+{-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE UndecidableInstances #-}
-{-# LANGUAGE NoFieldSelectors #-}
 
 -- | Generates 'UPLCTerm' from an 'ANF'.
 --
@@ -39,18 +35,10 @@ import Data.Set qualified as Set
 import Data.Set.NonEmpty (NESet)
 import Data.Set.NonEmpty qualified as NESet
 import Data.Text (Text)
-import Data.Tuple.Optics (_3)
 import Data.Vector qualified as Vector
 import Data.Vector.NonEmpty (NonEmptyVector)
 import Data.Vector.NonEmpty qualified as NEVector
 import GHC.Stack (HasCallStack)
-import Optics.AffineTraversal (An_AffineTraversal, atraversal)
-import Optics.At.Core (at)
-import Optics.Getter (to, view)
-import Optics.Label (LabelOptic (labelOptic))
-import Optics.Lens (A_Lens, lens)
-import Optics.Mapping (mapping)
-import Optics.Optic ((%))
 import Plutarch.Backend.ANF
   ( ANF (ANF),
     ANFBind
@@ -116,16 +104,15 @@ import UntypedPlutusCore qualified as UPLC
 -- @since 2.0.0
 toUPLCTerm :: (HasCallStack) => Bool -> ANF Analysis -> UPLCTerm
 toUPLCTerm runExternalOpts (ANF _ binds) =
-  -- We use the hashes of any variable as its `Unique`. To ensure we don't
-  -- accidentally ever alias them, we collect all the ones we use. As we
-  -- know that var hashes are all unique, we can't ever have collisions, so
-  -- we don't perform any rehashing.
-  let allVarUniques = NEVector.foldl' collectVarName Set.empty binds
+  let -- We use the hashes of any variable as its `Unique`. To ensure we don't
+      -- accidentally ever alias them, we collect all the ones we use. As we
+      -- know they can't collide, we don't perform any rehashing.
+      allVarUniques = NEVector.foldl' collectVarName Set.empty binds
       -- Check if any precompiled code sections have name clashes with our
       -- variables, and if so, rehash to fix them.
       (rewrittenBinds, usedNames) = fixPrecompiled binds allVarUniques
       -- See if we have the identity function somewhere. If we have it, it's
-      -- unique by hash consing.
+      -- unique due to hash consing.
       mIdentity = findIdentity rewrittenBinds
       -- Find all fixpoints, record their locations.
       fixpoints = doFixpointAnalysis rewrittenBinds
@@ -158,184 +145,58 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
       -- being so `let`-bound. Thus, any given `Id` is given at least one name,
       -- but it might be given several.
       namedBinds = fst . evalRWS (NEVector.mapM nameBind rewrittenBinds) usedNames $ lastFresh''
-      -- Set up our compilation environment
+      -- Set up our compilation environment with everything we just put
+      -- together.
       compileEnv = CompileEnv namedBinds fixpointNameMap compositionNameMap unusedParamName mIdentity
       compileState = CompileState Map.empty Map.empty
       -- Compile all binds
       compiled = runCompileM compile compileEnv compileState
-   in _
-
--- Compilation monad
-
-data CompileEnv = CompileEnv
-  { -- All ANF binds, with demand analysis, plus all needed names
-    binds :: NonEmptyVector (PLC.Name, Map Id PLC.Name, ANFBind Analysis),
-    -- Unique names per fixpoint we have to compile
-    fixpointNameMap :: Map Int PLC.Name,
-    -- Unique names per composition we have to compile
-    compositionNameMap :: Map Int PLC.Name,
-    -- A unique name for unused function parameters
-    unusedParamName :: PLC.Name,
-    -- Whether we have an identity function, and if so, where it is
-    theIdentity :: Maybe Id
-  }
-
-instance
-  ( k ~ A_Lens,
-    a ~ NonEmptyVector (PLC.Name, Map Id PLC.Name, ANFBind Analysis),
-    b ~ NonEmptyVector (PLC.Name, Map Id PLC.Name, ANFBind Analysis)
-  ) =>
-  LabelOptic "binds" k CompileEnv CompileEnv a b
+   in if
+        | not runExternalOpts -> compiled
+        -- If there are no `let`-binds, we can pre-evaluate safely
+        | isAffine -> case optimizeUplc . preEval $ compiled of
+            Left err -> freeVarErr err
+            Right res -> res
+        -- Only run UPLC optimizations
+        | otherwise -> case optimizeUplc compiled of
+            Left err -> freeVarErr err
+            Right res -> res
   where
-  labelOptic =
-    lens
-      (\(CompileEnv x _ _ _ _) -> x)
-      (\(CompileEnv _ fnm cnm upn ti) x -> CompileEnv x fnm cnm upn ti)
-
-instance
-  ( k ~ A_Lens,
-    a ~ Map Int PLC.Name,
-    b ~ Map Int PLC.Name
-  ) =>
-  LabelOptic "fixpointNameMap" k CompileEnv CompileEnv a b
-  where
-  labelOptic =
-    lens
-      (\(CompileEnv _ x _ _ _) -> x)
-      (\(CompileEnv bs _ cnm upn ti) x -> CompileEnv bs x cnm upn ti)
-
-instance
-  ( k ~ A_Lens,
-    a ~ Map Int PLC.Name,
-    b ~ Map Int PLC.Name
-  ) =>
-  LabelOptic "compositionNameMap" k CompileEnv CompileEnv a b
-  where
-  labelOptic =
-    lens
-      (\(CompileEnv _ _ x _ _) -> x)
-      (\(CompileEnv bs fnm _ upn ti) x -> CompileEnv bs fnm x upn ti)
-
-instance
-  ( k ~ A_Lens,
-    a ~ PLC.Name,
-    b ~ PLC.Name
-  ) =>
-  LabelOptic "unusedParamName" k CompileEnv CompileEnv a b
-  where
-  labelOptic =
-    lens
-      (\(CompileEnv _ _ _ x _) -> x)
-      (\(CompileEnv bs fnm cnm _ ti) x -> CompileEnv bs fnm cnm x ti)
-
-instance
-  ( k ~ An_AffineTraversal,
-    a ~ Id,
-    b ~ Id
-  ) =>
-  LabelOptic "theIdentity" k CompileEnv CompileEnv a b
-  where
-  labelOptic =
-    atraversal
-      (\env@(CompileEnv _ _ _ _ x) -> maybe (Left env) Right x)
-      (\(CompileEnv bs fnm cnm upn _) x -> CompileEnv bs fnm cnm upn (Just x))
-
-data CompileState = CompileState
-  { -- The code of all previously-compiled binds, by `Id`
-    cache :: Map Id UPLCTerm,
-    -- Binds that should be `let`-bound that we have compiled so far
-    toLetBind :: Map Id BindingType
-  }
-
-instance
-  (k ~ A_Lens, a ~ Map Id UPLCTerm, b ~ Map Id UPLCTerm) =>
-  LabelOptic "cache" k CompileState CompileState a b
-  where
-  labelOptic =
-    lens
-      (\(CompileState x _) -> x)
-      (\(CompileState _ tlb) x -> CompileState x tlb)
-
-instance
-  (k ~ A_Lens, a ~ Map Id BindingType, b ~ Map Id BindingType) =>
-  LabelOptic "toLetBind" k CompileState CompileState a b
-  where
-  labelOptic =
-    lens
-      (\(CompileState _ x) -> x)
-      (\(CompileState c _) x -> CompileState c x)
-
-newtype CompileM (a :: Type) = CompileM (RWS CompileEnv () CompileState a)
-  deriving
-    ( Functor,
-      Applicative,
-      Monad,
-      MonadReader CompileEnv,
-      MonadState CompileState
-    )
-    via (RWS CompileEnv () CompileState)
-
-runCompileM ::
-  forall (a :: Type).
-  CompileM a ->
-  CompileEnv ->
-  CompileState ->
-  a
-runCompileM (CompileM comp) env = fst . evalRWS comp env
-
--- Actual compilation pipeline
-
-compile ::
-  forall (m :: Type -> Type).
-  (MonadState CompileState m, MonadReader CompileEnv m, HasCallStack) =>
-  m UPLCTerm
-compile = do
-  binds <- asks (view (#binds % mapping _3))
-  NEVector.imapM_ compileWithCache binds
-  let topBindIx = NEVector.length binds - 1
-  -- This cannot 'miss' as we have compiled every bind, and the top bind is
-  -- always the last bind.
-  gets (view (#cache % at (Id topBindIx) % to fromJust))
-  where
-    compileWithCache :: Int -> ANFBind Analysis -> m ()
-    compileWithCache bindIx bind = do
-      compiledCode <- compileBind bindIx bind
-      let (Analysis shouldBind whatToBind) = getANFBindAnn bind
-      let toBindAsList = Map.toAscList whatToBind
-      _
-
-compileBind ::
-  forall (m :: Type -> Type).
-  (MonadState CompileState m, MonadReader CompileEnv m) =>
-  Int ->
-  ANFBind Analysis ->
-  m UPLCTerm
-compileBind bindIx = \case
-  -- Leaves can never reference anything, so no namechecking needed
-  ANFLeaf ell -> pure $ case ell of
-    LConstant _ c -> uplcConstant c
-    LBuiltin _ f -> uplcBuiltin f
-    LCompiled _ code -> code
-    LError _ -> uplcError
+    collectVarName :: Set Int -> ANFBind Analysis -> Set Int
+    collectVarName acc = \case
+      ANFLeaf _ -> acc
+      ANFForce _ r -> addVar acc r
+      ANFDelay _ r -> addVar acc r
+      ANFLam _ _ body -> addVar acc body
+      ANFFix _ _ body -> addVar acc body
+      ANFApply _ f xs -> addVar (NEVector.foldl' addVar acc xs) f
+      ANFConstr _ _ fields -> Vector.foldl' addVar acc fields
+      ANFCase _ scrut handlers -> addVar (NEVector.foldl' addVar acc handlers) scrut
+      ANFCompose _ components -> NEVector.foldl' addVar acc components
+    addVar :: Set Int -> Ref -> Set Int
+    addVar ess = \case
+      AVar (Hash h) -> Set.insert h ess
+      _ -> ess
+    mkUnusedName :: RWS (Set Int) () Int PLC.Name
+    mkUnusedName = do
+      fresh <- untilM getFresh (asks . Set.notMember)
+      pure . mkName "unused" $ fresh
+    isAffine :: Bool
+    isAffine = NEVector.all ((\(Analysis shouldBind _) -> shouldBind == Shouldn'tBind) . getANFBindAnn) binds
+    preEval :: (HasCallStack) => UPLCTerm -> UPLCTerm
+    preEval t = case evalUPLC maxBudget t of
+      (res, _, _) -> case res of
+        Left err -> error $ "Pre-evaluation errored. If you see this, report a bug: " <> show err
+        Right (Left c) -> uplcConstant c
+        Right (Right t') -> t'
+    freeVarErr :: forall (a :: Type). (HasCallStack) => UPLC.FreeVariableError -> a
+    freeVarErr err =
+      error $
+        "Free variable found when optimizing: "
+          <> show err
+          <> "\nIf you see this, report it as a bug."
 
 -- Helpers
-
-collectVarName :: Set Int -> ANFBind Analysis -> Set Int
-collectVarName acc = \case
-  ANFLeaf _ -> acc
-  ANFForce _ r -> addVar acc r
-  ANFDelay _ r -> addVar acc r
-  ANFLam _ _ body -> addVar acc body
-  ANFFix _ _ body -> addVar acc body
-  ANFApply _ f xs -> addVar (NEVector.foldl' addVar acc xs) f
-  ANFConstr _ _ fields -> Vector.foldl' addVar acc fields
-  ANFCase _ scrut handlers -> addVar (NEVector.foldl' addVar acc handlers) scrut
-  ANFCompose _ components -> NEVector.foldl' addVar acc components
-
-addVar :: Set Int -> Ref -> Set Int
-addVar ess = \case
-  AVar (Hash h) -> Set.insert h ess
-  _ -> ess
 
 fixPrecompiled ::
   (HasCallStack) =>
@@ -399,20 +260,6 @@ mkFixpointName acc i = do
   let name = mkName "mArg" fresh
   pure . Map.insert i name $ acc
 
-untilM ::
-  forall (a :: Type) (m :: Type -> Type).
-  (Monad m) =>
-  m a ->
-  (a -> m Bool) ->
-  m a
-untilM act cond = do
-  res <- act
-  stop <- cond res
-  if stop then pure res else untilM act cond
-
-mkName :: Text -> Int -> PLC.Name
-mkName t = PLC.Name t . PLC.Unique
-
 -- Check every bind to see if it's a composition, and if it is, record its
 -- position.
 --
@@ -439,140 +286,11 @@ mkCompositionName acc i = do
   let name = mkName "compArg" freshForZ
   pure . Map.insert i name $ acc
 
-mkUnusedName :: RWS (Set Int) () Int PLC.Name
-mkUnusedName = do
-  fresh <- untilM getFresh (asks . Set.notMember)
-  pure . mkName "unused" $ fresh
-
--- Gives a bind a fresh name. If it's bound lazily, also gives a fresh name to
--- each arm that uses it more than once, for the forced value shared in that
--- arm.
---
--- FIXME: We count use sites, not evaluations. If the uses are in nested
--- branches (or under a lambda or `delay`), forcing on arm entry may evaluate
--- the bind on paths that never need it.
-nameBind ::
-  ANFBind Analysis ->
-  RWS (Set Int) () Int (PLC.Name, Map Id PLC.Name, ANFBind Analysis)
-nameBind bind = do
-  -- Find a name for the bind itself
-  fresh <- untilM getFresh (asks . Set.notMember)
-  -- Check whether the bind needs to be `let`-bound at some point in the future.
-  -- If it does, determine whether we need any extra names for `force`-ing lazy
-  -- binds in a branch.
-  let Analysis bindingStatus _ = getANFBindAnn bind
-  case bindingStatus of
-    -- No additional names needed, as we will be inlining this bind anyway.
-    Shouldn'tBind -> pure (mkName "bind" fresh, Map.empty, bind)
-    ShouldBind bindingType ->
-      if Map.null bindingType
-        -- The binding is strict, so no extra names
-        -- needed.
-        then pure (mkName "bind" fresh, Map.empty, bind)
-        -- The binding is lazy, so we may need additional
-        -- names. To determine whether we need said names, check every special
-        -- site and see if there is more than one occurrence. If so, assign that
-        -- site a unique name for the upcoming `force`.
-        else do
-          let multiUseSites = Map.filter (\ess -> NESet.size ess > 1) bindingType
-          extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) multiUseSites
-          pure (mkName "bind" fresh, extraNames, bind)
-
-{-
-toUPLCTerm :: (HasCallStack) => Bool -> ANF Analysis -> UPLCTerm
-toUPLCTerm runExternalOpts (ANF _ binds) =
-  let -- We use the hashes of any variable as its `Unique`. To ensure we don't
-      -- accidentally ever alias them, we collect all the ones we use. As we
-      -- know they can't collide, we don't perform any rehashing.
-      allVarUniques = NEVector.foldl' collectVarName Set.empty binds
-      -- Check if any precompiled code sections have name clashes with our
-      -- variables, and if so, rehash to fix them.
-      (rewrittenBinds, usedNames) = fixPrecompiled binds allVarUniques
-      -- See if we have the identity function somewhere. If we have it, it's
-      -- unique due to hash consing.
-      mIdentity = findIdentity rewrittenBinds
-      -- Find all fixpoints, record their locations.
-      fixpoints = doFixpointAnalysis rewrittenBinds
-      -- To compile a fixpoint, we take its functional (of the form `F = \self
-      -- -> body`) and transform it into `M (\r -> F (r r))`. As `M` is small,
-      -- it's cheaper to inline it than make a dedicated `let`-binding.
-      --
-      -- Since every fixpoint bind already contains a (unique) name for its
-      -- `self` argument, we can re-use it for `r` in the above construction.
-      -- Since we are inlining `M`, and fixpoints may contain more nested
-      -- fixpoints, we need a unique name for each fixpoint we will be
-      -- compiling.
-      (fixpointNameMap, lastFresh, _) = runRWS (foldM mkFixpointName Map.empty fixpoints) usedNames 0
-      -- Find all function compositions, record their locations
-      compositions = doCompositionAnalysis rewrittenBinds
-      -- To compile a composition of the form `[f_1, f_2, ... , f_k]`, we want
-      -- to produce `\z -> f_1 (f_2 (... (f_k z) ...)`. For this, we need a
-      -- unique name for `z` for each composition.
-      (compositionNameMap, lastFresh', _) = runRWS (foldM mkCompositionName Map.empty compositions) usedNames lastFresh
-      -- Make a unique name for any unused arguments. As lambdas in UPLC are all
-      -- arity 1, and we will never use an unused argument, we can generate one
-      -- name for all of them. It's cheaper to do this speculatively than scan
-      -- for unused function parameters.
-      (unusedParamName, lastFresh'', _) = runRWS mkUnusedName usedNames lastFresh'
-      -- Name every bind, avoiding any names of existing variables.
-      namedBinds = fst . evalRWS (NEVector.mapM nameBind rewrittenBinds) usedNames $ lastFresh''
-      -- Set up our compilation environment with everything we just put
-      -- together.
-      compileEnv = CompileEnv namedBinds fixpointNameMap compositionNameMap unusedParamName mIdentity
-      compileState = CompileState Map.empty Map.empty
-      -- Compile all binds
-      compiled = runCompileM compile compileEnv compileState
-   in if
-        | not runExternalOpts -> compiled
-        -- If there are no `let`-binds, we can pre-evaluate safely
-        | isAffine -> case optimizeUplc . preEval $ compiled of
-            Left err -> freeVarErr err
-            Right res -> res
-        -- Only run UPLC optimizations
-        | otherwise -> case optimizeUplc compiled of
-            Left err -> freeVarErr err
-            Right res -> res
-  where
-    collectVarName :: Set Int -> ANFBind Analysis -> Set Int
-    collectVarName acc = \case
-      ANFLeaf _ -> acc
-      ANFForce _ r -> addVar acc r
-      ANFDelay _ r -> addVar acc r
-      ANFLam _ _ body -> addVar acc body
-      ANFFix _ _ body -> addVar acc body
-      ANFApply _ f xs -> addVar (NEVector.foldl' addVar acc xs) f
-      ANFConstr _ _ fields -> Vector.foldl' addVar acc fields
-      ANFCase _ scrut handlers -> addVar (NEVector.foldl' addVar acc handlers) scrut
-      ANFCompose _ components -> NEVector.foldl' addVar acc components
-    addVar :: Set Int -> Ref -> Set Int
-    addVar ess = \case
-      AVar (Hash h) -> Set.insert h ess
-      _ -> ess
-    nameBind :: ANFBind Analysis -> RWS (Set Int) () Int (PLC.Name, ANFBind Analysis)
-    nameBind bind = do
-      fresh <- untilM getFresh (asks . Set.notMember)
-      pure (mkName "bind" fresh, bind)
-    isAffine :: Bool
-    isAffine = NEVector.all ((\(Analysis shouldBind _) -> shouldBind == Shouldn'tBind) . getANFBindAnn) binds
-    preEval :: (HasCallStack) => UPLCTerm -> UPLCTerm
-    preEval t = case evalUPLC maxBudget t of
-      (res, _, _) -> case res of
-        Left err -> error $ "Pre-evaluation errored. If you see this, report a bug: " <> show err
-        Right (Left c) -> uplcConstant c
-        Right (Right t') -> t'
-    freeVarErr :: forall (a :: Type). (HasCallStack) => UPLC.FreeVariableError -> a
-    freeVarErr err =
-      error $
-        "Free variable found when optimizing: "
-          <> show err
-          <> "\nIf you see this, report it as a bug."
-
--- Helpers
-
 -- A read-only environment for compilation.
 data CompileEnv = CompileEnv
   { -- All ANF binds, with demand analysis, together with their unique names
-    ceBinds :: NonEmptyVector (PLC.Name, ANFBind Analysis),
+    -- and the names for forcing them once per arm (see `nameBind`)
+    ceBinds :: NonEmptyVector (PLC.Name, Map Id PLC.Name, ANFBind Analysis),
     -- Unique names for each fixpoint we have to compile
     ceFPNameMap :: Map Int PLC.Name,
     -- A unique name for each composition we have to compile
@@ -608,12 +326,64 @@ runCompileM ::
   a
 runCompileM (CompileM comp) env = fst . evalRWS comp env
 
+untilM ::
+  forall (a :: Type) (m :: Type -> Type).
+  (Monad m) =>
+  m a ->
+  (a -> m Bool) ->
+  m a
+untilM act cond = do
+  res <- act
+  stop <- cond res
+  if stop then pure res else untilM act cond
+
+mkName :: Text -> Int -> PLC.Name
+mkName t = PLC.Name t . PLC.Unique
+
+-- Gives a bind a fresh name. If it's bound lazily, also gives a fresh name to
+-- each arm that uses it more than once, for the forced value shared in that
+-- arm.
+--
+-- FIXME: We count use sites, not evaluations. If the uses are in nested
+-- branches (or under a lambda or `delay`), forcing on arm entry may evaluate
+-- the bind on paths that never need it.
+nameBind ::
+  ANFBind Analysis ->
+  RWS (Set Int) () Int (PLC.Name, Map Id PLC.Name, ANFBind Analysis)
+nameBind bind = do
+  -- Find a name for the bind itself
+  fresh <- untilM getFresh (asks . Set.notMember)
+  -- Check whether the bind needs to be `let`-bound at some point in the future.
+  -- If it does, determine whether we need any extra names for `force`-ing lazy
+  -- binds in a branch.
+  let Analysis bindingStatus _ = getANFBindAnn bind
+  case bindingStatus of
+    -- No additional names needed, as we will be inlining this bind anyway.
+    Shouldn'tBind -> pure (mkName "bind" fresh, Map.empty, bind)
+    ShouldBind bindingType ->
+      if Map.null bindingType
+        -- The binding is strict, so no extra names
+        -- needed.
+        then pure (mkName "bind" fresh, Map.empty, bind)
+        -- The binding is lazy, so we may need additional
+        -- names. To determine whether we need said names, check every special
+        -- site and see if there is more than one occurrence. If so, assign that
+        -- site a unique name for the upcoming `force`.
+        else do
+          let multiUseSites = Map.filter (\ess -> NESet.size ess > 1) bindingType
+          extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) multiUseSites
+          pure (mkName "bind" fresh, extraNames, bind)
+
+-- A lazy bind's map is never empty, so an empty one means a strict bind.
+toBindingType :: Map Id (NESet Id) -> BindingType
+toBindingType m = if Map.null m then Strictly else Lazily
+
 compile ::
   forall (m :: Type -> Type).
   (MonadState CompileState m, MonadReader CompileEnv m, HasCallStack) =>
   m UPLCTerm
 compile = do
-  binds <- asks (NEVector.map snd . ceBinds)
+  binds <- asks (NEVector.map (\(_, _, b) -> b) . ceBinds)
   NEVector.imapM_ compileWithCache binds
   let topBindIx = NEVector.length binds - 1
   -- This cannot 'miss' as we have compiled every bind, and the top bind is
@@ -631,20 +401,20 @@ compile = do
       modify (cacheCode shouldBind ourId withLetBinds)
     addBindStrictness :: (Rank, NESet Id) -> m (NESet (Id, BindingType))
     addBindStrictness (_, seqBinds) = do
-      binds <- asks (NEVector.map snd . ceBinds)
+      binds <- asks (NEVector.map (\(_, _, b) -> b) . ceBinds)
       pure . NESet.map (addBindingType binds) $ seqBinds
     addBindingType :: NonEmptyVector (ANFBind Analysis) -> Id -> (Id, BindingType)
     addBindingType binds i@(Id ix) =
       let (Analysis status _) = getANFBindAnn $ binds NEVector.! ix
        in case status of
             Shouldn'tBind -> error "Let-binding requested for an ANF bind that should be inlined"
-            ShouldBind bindType -> (i, bindType)
+            ShouldBind bindMap -> (i, toBindingType bindMap)
     cacheCode :: BindingStatus -> Id -> UPLCTerm -> CompileState -> CompileState
     cacheCode shouldBind i code (CompileState cache whatToLet) =
       let cache' = Map.insert i code cache
        in CompileState cache' $ case shouldBind of
             Shouldn'tBind -> whatToLet
-            ShouldBind bindType -> Map.insert i bindType whatToLet
+            ShouldBind bindMap -> Map.insert i (toBindingType bindMap) whatToLet
     doLetBind :: NESet (Id, BindingType) -> UPLCTerm -> m UPLCTerm
     doLetBind seqBinds acc = do
       withCode <- traverse (\(i, ty) -> (,,) <$> getBindName i <*> getCode i <*> pure ty) . NESet.toList $ seqBinds
@@ -661,7 +431,7 @@ compile = do
     getCode :: Id -> m UPLCTerm
     getCode i = gets (fromJust . Map.lookup i . csCache)
     getBindName :: Id -> m UPLC.Name
-    getBindName (Id i) = asks (\ce -> fst $ ceBinds ce NEVector.! i)
+    getBindName (Id i) = asks ((\(n, _, _) -> n) . (NEVector.! i) . ceBinds)
 
 compileBind ::
   forall (m :: Type -> Type).
@@ -770,7 +540,7 @@ compileBind bindIx = \case
           Nothing -> gets (fromJust . Map.lookup i . csCache)
           -- Get our assigned name, then check what kind of binding this needs.
           Just bindType -> do
-            assignedName <- asks (\ce -> fst $ ceBinds ce NEVector.! ix)
+            assignedName <- asks ((\(n, _, _) -> n) . (NEVector.! ix) . ceBinds)
             case bindType of
               -- Strict binds just need to have their assigned name wrapped in a
               -- variable.
@@ -792,4 +562,4 @@ compileBind bindIx = \case
 uncurry3 ::
   forall (a :: Type) (b :: Type) (c :: Type) (d :: Type).
   (a -> b -> c -> d) -> (a, b, c) -> d
-uncurry3 f (x, y, z) = f x y z -}
+uncurry3 f (x, y, z) = f x y z

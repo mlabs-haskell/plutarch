@@ -16,9 +16,9 @@ case
                 let bind_u = (", " :: String)
                     bind_z = \e unused_f ->
                                case e [(False :: Bool), (True :: Bool)]
-                    bind_bb = ("false" :: String)
-                    bind_cb = ("true" :: String)
-                    bind_eb = ("\n" :: String)
+                    bind_bb = <("false" :: String)>
+                    bind_db = <("true" :: String)>
+                    bind_gb = ("\n" :: String)
                 in AppendString
                    # ( AppendString
                        # bind_u
@@ -26,9 +26,9 @@ case
                            # (
                                case
                                  (case (UnConstrData # c) [bind_z])
-                                 [bind_bb, bind_cb]
+                                 [!bind_bb, !bind_db]
                              )
-                           # bind_eb
+                           # bind_gb
                          )
                      )
                    # ( AppendString
@@ -38,9 +38,9 @@ case
                                # (
                                    case
                                      (case (UnConstrData # a) [bind_z])
-                                     [bind_bb, bind_cb]
+                                     [!bind_bb, !bind_db]
                                  )
-                               # bind_eb
+                               # bind_gb
                              )
                          )
                        # ( AppendString
@@ -54,9 +54,9 @@ case
                                              (UnConstrData # (!HeadList # d))
                                              [bind_z]
                                          )
-                                         [bind_bb, bind_cb]
+                                         [!bind_bb, !bind_db]
                                      )
-                                   # bind_eb
+                                   # bind_gb
                                  )
                              )
                            # ("}" :: String)

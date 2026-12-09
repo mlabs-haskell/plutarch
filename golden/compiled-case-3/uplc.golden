@@ -4,12 +4,12 @@
     [ \b c ->
         case c
           [ \d e ->
-              let bind_m = <MultiplyInteger # (UnIData # d) # (UnIData # d)>
+              let bind_m = MultiplyInteger # (UnIData # d) # (UnIData # d)
               in case b
-                   [ AddInteger # !bind_m # !bind_m
-                   , AddInteger # !bind_m # !bind_m
+                   [ AddInteger # bind_m # bind_m
+                   , AddInteger # bind_m # bind_m
                    , AddInteger
-                     # !bind_m
+                     # bind_m
                      # ( MultiplyInteger
                          # (UnIData # (!HeadList # e))
                          # (UnIData # (!HeadList # e))

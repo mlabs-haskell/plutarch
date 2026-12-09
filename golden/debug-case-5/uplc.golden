@@ -7,23 +7,23 @@
             # ( (\mArg_o -> mArg_o # mArg_o)
                 # (\d e f ->
                     let bind_fb = <("0" :: String)>
-                    in let bind_vb = <(\mArg_n -> mArg_n # mArg_n)
+                    in let bind_xb = <(\mArg_n -> mArg_n # mArg_n)
                                       # (\j k l ->
-                                          let bind_rb = <(\m ->
-                                                           case m
-                                                             [ !bind_fb
-                                                             , ("1" :: String)
-                                                             , ("2" :: String)
-                                                             , ("3" :: String)
-                                                             , ("4" :: String)
-                                                             , ("5" :: String)
-                                                             , ("6" :: String)
-                                                             , ("7" :: String)
-                                                             , ("8" :: String)
-                                                             , ("9" :: String)
-                                                             ]
-                                                         )
-                                                         # l>
+                                          let bind_tb = (\m ->
+                                                          case m
+                                                            [ !bind_fb
+                                                            , ("1" :: String)
+                                                            , ("2" :: String)
+                                                            , ("3" :: String)
+                                                            , ("4" :: String)
+                                                            , ("5" :: String)
+                                                            , ("6" :: String)
+                                                            , ("7" :: String)
+                                                            , ("8" :: String)
+                                                            , ("9" :: String)
+                                                            ]
+                                                        )
+                                                        # l
                                           in case
                                                ( EqualsInteger
                                                  # k
@@ -41,11 +41,11 @@
                                                          # (10 :: Integer)
                                                        )
                                                    )
-                                                 # !bind_rb
-                                               , !bind_rb
+                                                 # bind_tb
+                                               , bind_tb
                                                ]
                                         )>
-                       in let bind_lc = <(\i ->
+                       in let bind_pc = <(\i ->
                                            case
                                              ( LessThanEqualsInteger
                                                # i
@@ -56,7 +56,7 @@
                                                    # i
                                                    # (0 :: Integer)
                                                  )
-                                                 [ !bind_vb
+                                                 [ !bind_xb
                                                    # ( QuotientInteger
                                                        # i
                                                        # (10 :: Integer)
@@ -70,21 +70,21 @@
                                              , AppendString
                                                # ("-" :: String)
                                                # (
-                                                   let bind_cc = <SubtractInteger
-                                                                  # (0 :: Integer)
-                                                                  # i>
+                                                   let bind_gc = SubtractInteger
+                                                                 # (0 :: Integer)
+                                                                 # i
                                                    in case
                                                         ( EqualsInteger
-                                                          # !bind_cc
+                                                          # bind_gc
                                                           # (0 :: Integer)
                                                         )
-                                                        [ !bind_vb
+                                                        [ !bind_xb
                                                           # ( QuotientInteger
-                                                              # !bind_cc
+                                                              # bind_gc
                                                               # (10 :: Integer)
                                                             )
                                                           # ( RemainderInteger
-                                                              # !bind_cc
+                                                              # bind_gc
                                                               # (10 :: Integer)
                                                             )
                                                         , !bind_fb
@@ -97,11 +97,11 @@
                                [ \g h ->
                                    AppendString
                                    # ( AppendString
-                                       # !bind_lc
+                                       # !bind_pc
                                        # (", " :: String)
                                      )
                                    # (d # d # g # h)
-                               , !bind_lc
+                               , !bind_pc
                                ]
                   )
                 # b
