@@ -444,6 +444,13 @@ mkUnusedName = do
   fresh <- untilM getFresh (asks . Set.notMember)
   pure . mkName "unused" $ fresh
 
+-- Gives a bind a fresh name. If it's bound lazily, also gives a fresh name to
+-- each arm that uses it more than once, for the forced value shared in that
+-- arm.
+--
+-- FIXME: We count use sites, not evaluations. If the uses are in nested
+-- branches (or under a lambda or `delay`), forcing on arm entry may evaluate
+-- the bind on paths that never need it.
 nameBind ::
   ANFBind Analysis ->
   RWS (Set Int) () Int (PLC.Name, Map Id PLC.Name, ANFBind Analysis)
@@ -467,8 +474,8 @@ nameBind bind = do
         -- site and see if there is more than one occurrence. If so, assign that
         -- site a unique name for the upcoming `force`.
         else do
-          let nonAffineSites = Map.filter (\ess -> NESet.size ess > 1) bindingType
-          extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) nonAffineSites
+          let multiUseSites = Map.filter (\ess -> NESet.size ess > 1) bindingType
+          extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) multiUseSites
           pure (mkName "bind" fresh, extraNames, bind)
 
 {-

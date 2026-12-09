@@ -1,5 +1,4 @@
 {-# LANGUAGE ImpredicativeTypes #-}
-{-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ViewPatterns #-}
@@ -407,7 +406,7 @@ instance Pretty Rank where
 --
 -- * If this is empty, the binding is strict
 -- * Otherwise, it is lazy, with the map entries specifying the 'arm's where the
---   lazy bindings are used, together with occurrence counts
+--   lazy bindings are used, together with the binds in each arm that use them
 --
 -- @since 2.0.0
 data BindingStatus = ShouldBind (Map Id (NESet Id)) | Shouldn'tBind
@@ -550,7 +549,7 @@ fullPipeline (ANF hashes binds) =
       idealBindSites = Map.mapWithKey (optimizeBindSite onlyDeps) bindSites
       -- Once we know our ideal bind sites, we can determine whether any given
       -- bind should be strictly, or lazily, bound.
-      labelledCandidates = Map.mapWithKey (labelBind binds idealBindSites) candidates
+      labelledCandidates = Map.mapWithKey (labelBind binds onlyDeps idealBindSites) candidates
       -- Reorganize our information to be keyed by _site_, rather than what is
       -- being bound. One site may be the place for multiple bindings.
       bindingsBySite = toBindingsBySite idealBindSites
@@ -580,68 +579,82 @@ fullPipeline (ANF hashes binds) =
 
 -- Helpers
 
--- In order to avoid issues such as
--- https://github.com/mlabs-haskell/plutarch/issues/102, we have to determine
--- whether a given `let`-bind should be performed strictly or lazily.
+-- To avoid issues such as
+-- https://github.com/mlabs-haskell/plutarch/issues/102, we bind strictly only if
+-- the bind is certainly evaluated whenever its bind site is. Otherwise, we bind
+-- lazily, recording which operands of the bind site use the bind, and where.
 labelBind ::
   forall (ann :: Type).
   NonEmptyVector (ANFBind ann) ->
+  NonEmptyVector Dependencies ->
   Map Id Id ->
   Id ->
   NESet Id ->
   Map Id (NESet Id)
-labelBind allBinds idealBindSites bind _ = case fromJust (Map.lookup bind idealBindSites) of
-  Id bindSiteIx -> case allBinds NEVector.! bindSiteIx of
-    -- `case`s might require a lazy bind
-    ANFCase _ scrut handlers ->
-      let useSitesScrut = getUseSites scrut
-          useSitesHandlers = NEVector.map getUseSites handlers
-       in if
-            -- If the bind is a dep of the scrutinee, we have to evaluate no
-            -- matter what, so we might as well bind strict.
-            | not . Set.null $ useSitesScrut -> Map.empty
-            -- If the bind is a dep of every handler, we have to evaluate no
-            -- matter what, so we might as well bind strict.
-            | NEVector.all (not . Set.null) useSitesHandlers -> Map.empty
-            -- Go through all of the handlers, mark them as special locations,
-            -- and associate all of the found occurrences to each of them.
-            | otherwise -> NEVector.foldl' buildBindInfo Map.empty . NEVector.zip handlers $ useSitesHandlers
-    -- If our bind site is not a `case`, we can always bind strictly.
-    _ -> Map.empty
-    where
-      getUseSites :: Ref -> Set Id
-      getUseSites = \case
-        AVar _ -> Set.empty
-        anId@(AnId i) ->
-          -- We perform this check only at the 'topmost level' to deal with the
-          -- possibility that a handler _is_ a `let`-bind. Subsequently, we
-          -- never count ourselves.
-          if i == bind
-            then Set.singleton i
-            else go anId
-      go :: Ref -> Set Id
-      go = \case
-        AVar _ -> Set.empty
-        AnId i@(Id ix) -> case allBinds NEVector.! ix of
-          ANFLeaf _ -> Set.empty
-          ANFForce _ r -> checkUse i r
-          ANFDelay _ r -> checkUse i r
-          ANFLam _ _ body -> checkUse i body
-          ANFFix _ _ body -> checkUse i body
-          ANFApply _ f xs -> NEVector.foldl' Set.union (checkUse i f) . fmap (checkUse i) $ xs
-          ANFConstr _ _ fields -> Vector.foldl' Set.union Set.empty . fmap (checkUse i) $ fields
-          ANFCase _ scrut handlers -> NEVector.foldl' Set.union (checkUse i scrut) . fmap (checkUse i) $ handlers
-          ANFCompose _ components -> NEVector.foldl' Set.union Set.empty . fmap (checkUse i) $ components
-      checkUse :: Id -> Ref -> Set Id
-      checkUse loc = \case
-        AVar _ -> Set.empty
-        aRef@(AnId i) -> if i == bind then Set.singleton loc else go aRef
-      buildBindInfo :: Map Id (NESet Id) -> (Ref, Set Id) -> Map Id (NESet Id)
-      buildBindInfo acc (r, occurrences) = case r of
-        AVar _ -> acc
-        AnId specialLoc -> case NESet.nonEmptySet occurrences of
-          Nothing -> acc
-          Just occurrences' -> Map.insert specialLoc occurrences' acc
+labelBind allBinds allDeps idealBindSites = \bind users ->
+  let Id siteIx = fromJust (Map.lookup bind idealBindSites)
+   in if Set.member bind (mustEval Vector.! siteIx)
+        -- does computing the bind site always compute the target bind? -> bind strictly
+        then Map.empty
+        -- otherwise we bind lazily, and return a map from arms where the target
+        -- bind is used to the binds within the arm that use the target bind
+        else Map.fromList $ do
+          AnId arm <- children (allBinds NEVector.! siteIx)
+          Just uses <- [NESet.nonEmptySet (armUses bind users arm)]
+          pure (arm, uses)
+  where
+    -- `mustEval ! i` holds the binds that are always computed when bind `i` is
+    -- computed, including `i` itself. E.g. computing `f a b` computes `f`, `a`
+    -- and `b`, but computing `\x -> body` doesn't compute `body`.
+    mustEval :: Vector (Set Id)
+    mustEval = Vector.generate (NEVector.length allBinds) $ \ix ->
+      Set.insert (Id ix) $ case allBinds NEVector.! ix of
+        -- Forcing a delay runs its body
+        ANFForce _ r -> refEval r <> forcedEval r
+        -- Applying a lambda to all of its arguments runs its body
+        ANFApply _ f xs -> refEval f <> foldMap refEval xs <> appliedEval f xs
+        ANFConstr _ _ fields -> foldMap refEval fields
+        -- Only one handler runs, so only what every handler evaluates counts
+        ANFCase _ scrut handlers ->
+          refEval scrut <> NEVector.foldl1' Set.intersection (NEVector.map refEval handlers)
+        -- Lambda, delay, fixpoint and composition bodies only run when called
+        -- or forced, and leaves evaluate nothing else
+        _ -> Set.empty
+    refEval :: Ref -> Set Id
+    refEval = \case
+      AVar _ -> Set.empty
+      AnId (Id ix) -> mustEval Vector.! ix
+    forcedEval :: Ref -> Set Id
+    forcedEval = \case
+      AnId (Id ix) | ANFDelay _ body <- allBinds NEVector.! ix -> refEval body
+      _ -> Set.empty
+    appliedEval :: Ref -> NonEmptyVector Ref -> Set Id
+    appliedEval f xs = case f of
+      AnId (Id ix)
+        | ANFLam _ bvs body <- allBinds NEVector.! ix,
+          NEVector.length xs >= NEVector.length bvs ->
+            refEval body
+      _ -> Set.empty
+    children :: ANFBind ann -> [Ref]
+    children = \case
+      ANFLeaf _ -> []
+      ANFForce _ r -> [r]
+      ANFDelay _ r -> [r]
+      ANFLam _ _ body -> [body]
+      ANFFix _ _ body -> [body]
+      ANFApply _ f xs -> f : NEVector.toList xs
+      ANFConstr _ _ fields -> Vector.toList fields
+      ANFCase _ scrut handlers -> scrut : NEVector.toList handlers
+      ANFCompose _ components -> NEVector.toList components
+    -- The binds under `arm` (inclusive) that use `bind` directly. If the arm is
+    -- the bind itself, it counts as its own use site.
+    armUses :: Id -> NESet Id -> Id -> Set Id
+    armUses bind users arm@(Id armIx)
+      | arm == bind = Set.singleton arm
+      | otherwise = case allDeps NEVector.! armIx of
+          NoDeps -> Set.empty
+          Deps dir indir ->
+            Set.intersection (NESet.toSet users) . Set.insert arm $ Set.union (NESet.toSet dir) indir
 
 rankBindings ::
   NonEmptyVector Dependencies ->
