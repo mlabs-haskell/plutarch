@@ -6,6 +6,7 @@ module Plutarch.Test.Golden
     plutarchGoldenWith,
     debugGolden,
     releaseGolden,
+    internalGolden,
   )
 where
 
@@ -23,6 +24,7 @@ import Plutarch.Backend.Term
     Term,
     TermEnv (TermEnv),
     TermError,
+    TracingMode (NoTracing),
     debugTermEnv,
     releaseTermEnv,
   )
@@ -161,6 +163,26 @@ releaseGolden ::
   Term a ->
   TestTree
 releaseGolden evaluation = plutarchGoldenWith evaluation releaseTermEnv
+
+-- | As 'plutarchGoldenWith', with tracing turned off and only internal
+-- optimizations. Useful to check our own output, without Plutus's UPLC
+-- optimizations on top.
+--
+-- @since 2.0.0
+internalGolden ::
+  forall (a :: Type).
+  -- | Should we evaluate the result?
+  Evaluation ->
+  -- | A description for the test. This is what you will see when you run the
+  -- test. Does not have to be unique.
+  String ->
+  -- | A name for the test. This will determine the golden file names and
+  -- locations, and thus, should be unique, as described above.
+  String ->
+  -- | A closed 'Term'.
+  Term a ->
+  TestTree
+internalGolden evaluation = plutarchGoldenWith evaluation (TermEnv NoTracing OnlyInternal)
 
 -- Helpers
 

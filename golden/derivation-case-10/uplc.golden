@@ -1,15 +1,15 @@
 let bind_r = <(", " :: String)>
-    bind_fb = <("0" :: String)>
-    bind_ac = <("-" :: String)>
-    bind_kc = <("\n" :: String)>
-    bind_nc = <("}" :: String)>
-    bind_sc = <("false" :: String)>
-    bind_tc = <("true" :: String)>
-in let bind_vb = <(\mArg_a -> mArg_a # mArg_a)
+    bind_ib = <("0" :: String)>
+    bind_hc = <("-" :: String)>
+    bind_tc = <("\n" :: String)>
+    bind_zc = <("}" :: String)>
+    bind_hd = <("false" :: String)>
+    bind_id = <("true" :: String)>
+in let bind_yb = <(\mArg_a -> mArg_a # mArg_a)
                   # (\e f g ->
-                      let bind_rb = (\h ->
+                      let bind_ub = (\h ->
                                       case h
-                                        [ !bind_fb
+                                        [ !bind_ib
                                         , ("1" :: String)
                                         , ("2" :: String)
                                         , ("3" :: String)
@@ -30,8 +30,8 @@ in let bind_vb = <(\mArg_a -> mArg_a # mArg_a)
                                  # (QuotientInteger # f # (10 :: Integer))
                                  # (RemainderInteger # f # (10 :: Integer))
                                )
-                             # bind_rb
-                           , bind_rb
+                             # bind_ub
+                           , bind_ub
                            ]
                     )>
    in (\unused_b unused_b c -> c # (2 :: Integer) # (False :: Bool))
@@ -47,40 +47,40 @@ in let bind_vb = <(\mArg_a -> mArg_a # mArg_a)
                             (LessThanEqualsInteger # d # (-1 :: Integer))
                             [ case
                                 (EqualsInteger # d # (0 :: Integer))
-                                [ !bind_vb
+                                [ !bind_yb
                                   # (QuotientInteger # d # (10 :: Integer))
                                   # (RemainderInteger # d # (10 :: Integer))
-                                , !bind_fb
+                                , !bind_ib
                                 ]
                             , AppendString
-                              # !bind_ac
+                              # !bind_hc
                               # (
-                                  let bind_cc = SubtractInteger
+                                  let bind_lc = SubtractInteger
                                                 # (0 :: Integer)
                                                 # d
                                   in case
                                        ( EqualsInteger
-                                         # bind_cc
+                                         # bind_lc
                                          # (0 :: Integer)
                                        )
-                                       [ !bind_vb
+                                       [ !bind_yb
                                          # ( QuotientInteger
-                                             # bind_cc
+                                             # bind_lc
                                              # (10 :: Integer)
                                            )
                                          # ( RemainderInteger
-                                             # bind_cc
+                                             # bind_lc
                                              # (10 :: Integer)
                                            )
-                                       , !bind_fb
+                                       , !bind_ib
                                        ]
                                 )
                             ]
                         )
-                      # !bind_kc
+                      # !bind_tc
                     )
                 )
-              # !bind_nc
+              # !bind_zc
             )
         )
       # (\o ->
@@ -89,65 +89,73 @@ in let bind_vb = <(\mArg_a -> mArg_a # mArg_a)
           # ( AppendString
               # ( AppendString
                   # !bind_r
-                  # (AppendString # (case o [!bind_sc, !bind_tc]) # !bind_kc)
+                  # (AppendString # (case o [!bind_hd, !bind_id]) # !bind_tc)
                 )
-              # !bind_nc
+              # !bind_zc
             )
         )
       # (\p q ->
-          AppendString
-          # ("PTheseMS {\n" :: String)
-          # ( AppendString
-              # ( AppendString
-                  # !bind_r
-                  # ( AppendString
-                      # (
-                          case
-                            (LessThanEqualsInteger # p # (-1 :: Integer))
-                            [ case
-                                (EqualsInteger # p # (0 :: Integer))
-                                [ !bind_vb
-                                  # (QuotientInteger # p # (10 :: Integer))
-                                  # (RemainderInteger # p # (10 :: Integer))
-                                , !bind_fb
-                                ]
-                            , AppendString
-                              # !bind_ac
-                              # (
-                                  let bind_hd = SubtractInteger
-                                                # (0 :: Integer)
-                                                # p
-                                  in case
-                                       ( EqualsInteger
-                                         # bind_hd
-                                         # (0 :: Integer)
-                                       )
-                                       [ !bind_vb
-                                         # ( QuotientInteger
-                                             # bind_hd
-                                             # (10 :: Integer)
-                                           )
-                                         # ( RemainderInteger
-                                             # bind_hd
-                                             # (10 :: Integer)
-                                           )
-                                       , !bind_fb
-                                       ]
-                                )
-                            ]
-                        )
-                      # !bind_kc
-                    )
-                )
-              # ( AppendString
-                  # ( AppendString
-                      # !bind_r
-                      # ( AppendString
-                          # (case q [!bind_sc, !bind_tc])
-                          # !bind_kc
-                        )
-                    )
-                  # !bind_nc
-                )
-            )
+          let bind_wc = !bind_tc
+          in let bind_u = !bind_r
+             in AppendString
+                # ("PTheseMS {\n" :: String)
+                # ( AppendString
+                    # ( AppendString
+                        # bind_u
+                        # ( AppendString
+                            # (
+                                case
+                                  (LessThanEqualsInteger # p # (-1 :: Integer))
+                                  [ case
+                                      (EqualsInteger # p # (0 :: Integer))
+                                      [ !bind_yb
+                                        # ( QuotientInteger
+                                            # p
+                                            # (10 :: Integer)
+                                          )
+                                        # ( RemainderInteger
+                                            # p
+                                            # (10 :: Integer)
+                                          )
+                                      , !bind_ib
+                                      ]
+                                  , AppendString
+                                    # !bind_hc
+                                    # (
+                                        let bind_wd = SubtractInteger
+                                                      # (0 :: Integer)
+                                                      # p
+                                        in case
+                                             ( EqualsInteger
+                                               # bind_wd
+                                               # (0 :: Integer)
+                                             )
+                                             [ !bind_yb
+                                               # ( QuotientInteger
+                                                   # bind_wd
+                                                   # (10 :: Integer)
+                                                 )
+                                               # ( RemainderInteger
+                                                   # bind_wd
+                                                   # (10 :: Integer)
+                                                 )
+                                             , !bind_ib
+                                             ]
+                                      )
+                                  ]
+                              )
+                            # bind_wc
+                          )
+                      )
+                    # ( AppendString
+                        # ( AppendString
+                            # bind_u
+                            # ( AppendString
+                                # (case q [!bind_hd, !bind_id])
+                                # bind_wc
+                              )
+                          )
+                        # !bind_zc
+                      )
+                  )
         )

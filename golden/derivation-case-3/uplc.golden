@@ -1,16 +1,16 @@
-\xu yu ->
-  let bind_zu = \unused_lv -> (False :: Bool)
-      bind_av = \unused_jv unused_kv -> (False :: Bool)
-  in xu
-     # (\bv -> yu # (\cv -> EqualsInteger # bv # cv) # bind_zu # bind_av)
-     # (\dv -> yu # bind_zu # (\ev -> EqualsInteger # dv # ev) # bind_av)
-     # (\fv gv ->
-         yu
-         # bind_zu
-         # bind_zu
-         # (\hv iv ->
+\dv ev ->
+  let bind_fv = \unused_rv -> (False :: Bool)
+      bind_gv = \unused_pv unused_qv -> (False :: Bool)
+  in dv
+     # (\hv -> ev # (\iv -> EqualsInteger # hv # iv) # bind_fv # bind_gv)
+     # (\jv -> ev # bind_fv # (\kv -> EqualsInteger # jv # kv) # bind_gv)
+     # (\lv mv ->
+         ev
+         # bind_fv
+         # bind_fv
+         # (\nv ov ->
              case
-               (EqualsInteger # fv # hv)
-               [(False :: Bool), EqualsInteger # gv # iv]
+               (EqualsInteger # lv # nv)
+               [(False :: Bool), EqualsInteger # mv # ov]
            )
        )

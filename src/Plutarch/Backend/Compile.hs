@@ -64,6 +64,7 @@ import Plutarch.Backend.ANF
       ),
     Rank,
     Ref (AVar, AnId),
+    children,
     getANFBindAnn,
     mustEvaluate,
   )
@@ -147,7 +148,7 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
       -- name for each of these, in addition to the name we'd give to the bind
       -- being so `let`-bound. Thus, any given `Id` is given at least one name,
       -- but it might be given several.
-      namedBinds = fst . evalRWS (NEVector.imapM (nameBind (mustEvaluate rewrittenBinds)) rewrittenBinds) usedNames $ lastFresh''
+      namedBinds = fst . evalRWS (NEVector.imapM (nameBind rewrittenBinds (mustEvaluate rewrittenBinds)) rewrittenBinds) usedNames $ lastFresh''
       -- For each arm, the lazy binds it forces only once, together with the
       -- names of their forced values.
       armForces = NEVector.foldl' collectArmForces Map.empty namedBinds
@@ -359,22 +360,20 @@ mkName :: Text -> Int -> PLC.Name
 mkName t = PLC.Name t . PLC.Unique
 
 -- Gives a bind a fresh name. If it's bound lazily, also gives a fresh name to
--- each arm that uses it more than once, for the forced value shared in that
--- arm.
+-- each node where its forced value may be shared: for each arm using the bind,
+-- the outermost nodes within the arm that always evaluate it. For example, in
+-- an arm `if c then f x + g x else 0`, that's the `then` branch.
 --
--- We only do this for arms that always evaluate the bind, as forcing it on arm
--- entry would otherwise evaluate it on paths that never need it.
---
--- TODO: If an arm uses the bind only behind a nested branch (e.g. `if c then
--- f x + g x else 0`), we don't share the force at all. We could instead look
--- inside the arm for the deepest node that always evaluates the bind, and share
--- the force there.
+-- We only pick nodes that always evaluate the bind, as forcing it on entry to a
+-- node would otherwise evaluate it on paths that never need it. Whether sharing
+-- actually pays off is decided later, by `shareForce`.
 nameBind ::
+  NonEmptyVector (ANFBind Analysis) ->
   Vector.Vector (Set Id) ->
   Int ->
   ANFBind Analysis ->
   RWS (Set Int) () Int (PLC.Name, Map Id PLC.Name, ANFBind Analysis)
-nameBind mustEval bindIx bind = do
+nameBind allBinds mustEval bindIx bind = do
   -- Find a name for the bind itself
   fresh <- untilM getFresh (asks . Set.notMember)
   -- Check whether the bind needs to be `let`-bound at some point in the future.
@@ -389,17 +388,26 @@ nameBind mustEval bindIx bind = do
         -- The binding is strict, so no extra names
         -- needed.
         then pure (mkName "bind" fresh, Map.empty, bind)
-        -- The binding is lazy, so we may need additional
-        -- names. To determine whether we need said names, check every special
-        -- site and see if there is more than one occurrence. If so, assign that
-        -- site a unique name for the upcoming `force`.
+        -- The binding is lazy, so we may need additional names: one for each
+        -- node where its forced value may be shared.
         else do
-          let multiUseSites =
-                Map.filterWithKey
-                  (\(Id armIx) ess -> NESet.size ess > 1 && Set.member (Id bindIx) (mustEval Vector.! armIx))
-                  bindingType
-          extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) multiUseSites
+          let sites = Map.fromSet (const ()) . shareSites . Map.keys $ bindingType
+          extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) sites
           pure (mkName "bind" fresh, extraNames, bind)
+  where
+    -- Starting from the arms, find the outermost nodes that always evaluate the
+    -- bind, descending into the operands of nodes that don't. We track visited
+    -- nodes, as the binds form a DAG.
+    shareSites :: [Id] -> Set Id
+    shareSites = snd . foldl' go (Set.empty, Set.empty)
+    go :: (Set Id, Set Id) -> Id -> (Set Id, Set Id)
+    go (visited, acc) node@(Id ix)
+      | Set.member node visited || node == Id bindIx = (visited, acc)
+      | Set.member (Id bindIx) (mustEval Vector.! ix) = (visited', Set.insert node acc)
+      | otherwise = foldl' go (visited', acc) [i | AnId i <- children (allBinds NEVector.! ix)]
+      where
+        visited' :: Set Id
+        visited' = Set.insert node visited
 
 -- A lazy bind's map is never empty, so an empty one means a strict bind.
 toBindingType :: Map Id (NESet Id) -> BindingType

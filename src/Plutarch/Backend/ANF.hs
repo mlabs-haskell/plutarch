@@ -29,6 +29,7 @@ module Plutarch.Backend.ANF
     analyzeDeps,
     fullPipeline,
     mustEvaluate,
+    children,
   )
 where
 
@@ -606,17 +607,6 @@ labelBind allBinds allDeps idealBindSites = \bind users ->
   where
     mustEval :: Vector (Set Id)
     mustEval = mustEvaluate allBinds
-    children :: ANFBind ann -> [Ref]
-    children = \case
-      ANFLeaf _ -> []
-      ANFForce _ r -> [r]
-      ANFDelay _ r -> [r]
-      ANFLam _ _ body -> [body]
-      ANFFix _ _ body -> [body]
-      ANFApply _ f xs -> f : NEVector.toList xs
-      ANFConstr _ _ fields -> Vector.toList fields
-      ANFCase _ scrut handlers -> scrut : NEVector.toList handlers
-      ANFCompose _ components -> NEVector.toList components
     -- The binds under `arm` (inclusive) that use `bind` directly. If the arm is
     -- the bind itself, it counts as its own use site.
     armUses :: Id -> NESet Id -> Id -> Set Id
@@ -627,9 +617,31 @@ labelBind allBinds allDeps idealBindSites = \bind users ->
           Deps dir indir ->
             Set.intersection (NESet.toSet users) . Set.insert arm $ Set.union (NESet.toSet dir) indir
 
+-- | The direct operands of an ANF bind.
+--
+-- @since 2.0.0
+children ::
+  forall (ann :: Type).
+  ANFBind ann ->
+  [Ref]
+children = \case
+  ANFLeaf _ -> []
+  ANFForce _ r -> [r]
+  ANFDelay _ r -> [r]
+  ANFLam _ _ body -> [body]
+  ANFFix _ _ body -> [body]
+  ANFApply _ f xs -> f : NEVector.toList xs
+  ANFConstr _ _ fields -> Vector.toList fields
+  ANFCase _ scrut handlers -> scrut : NEVector.toList handlers
+  ANFCompose _ components -> NEVector.toList components
+
 -- | @mustEvaluate binds ! i@ holds the binds that are always computed when bind
 -- @i@ is computed, including @i@ itself. E.g. computing @f a b@ computes @f@,
 -- @a@ and @b@, but computing @\\x -> body@ doesn't compute @body@.
+--
+-- It may leave out some binds that are always computed (e.g. the body of a
+-- fixpoint, or of a forced variable that holds a @delay@), but never includes
+-- a bind that might not be.
 --
 -- @since 2.0.0
 mustEvaluate ::
@@ -641,17 +653,26 @@ mustEvaluate allBinds = mustEval
     mustEval :: Vector (Set Id)
     mustEval = Vector.generate (NEVector.length allBinds) $ \ix ->
       Set.insert (Id ix) $ case allBinds NEVector.! ix of
+        -- Leaves don't refer to other binds
+        ANFLeaf _ -> Set.empty
         -- Forcing a delay runs its body
         ANFForce _ r -> refEval r <> forcedEval r
+        -- A delay's body only runs when forced
+        ANFDelay _ _ -> Set.empty
+        -- A lambda's body only runs when applied
+        ANFLam {} -> Set.empty
+        -- Computing a fixpoint just builds the recursive function, as its body
+        -- is usually a lambda, so this adds nothing useful. If the body is not
+        -- a lambda, it does get computed once, but we conservatively ignore it.
+        ANFFix {} -> Set.empty
         -- Applying a lambda to all of its arguments runs its body
         ANFApply _ f xs -> refEval f <> foldMap refEval xs <> appliedEval f xs
         ANFConstr _ _ fields -> foldMap refEval fields
         -- Only one handler runs, so only what every handler evaluates counts
         ANFCase _ scrut handlers ->
           refEval scrut <> NEVector.foldl1' Set.intersection (NEVector.map refEval handlers)
-        -- Lambda, delay, fixpoint and composition bodies only run when called
-        -- or forced, and leaves evaluate nothing else
-        _ -> Set.empty
+        -- A composition compiles to a lambda, whose body only runs when applied
+        ANFCompose _ _ -> Set.empty
     refEval :: Ref -> Set Id
     refEval = \case
       AVar _ -> Set.empty

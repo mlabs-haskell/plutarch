@@ -45,7 +45,7 @@
                                                , bind_rb
                                                ]
                                         )>
-                       in let bind_lc = <(\i ->
+                       in let bind_nc = <(\i ->
                                            case
                                              ( LessThanEqualsInteger
                                                # i
@@ -70,21 +70,21 @@
                                              , AppendString
                                                # ("-" :: String)
                                                # (
-                                                   let bind_cc = SubtractInteger
+                                                   let bind_ec = SubtractInteger
                                                                  # (0 :: Integer)
                                                                  # i
                                                    in case
                                                         ( EqualsInteger
-                                                          # bind_cc
+                                                          # bind_ec
                                                           # (0 :: Integer)
                                                         )
                                                         [ !bind_vb
                                                           # ( QuotientInteger
-                                                              # bind_cc
+                                                              # bind_ec
                                                               # (10 :: Integer)
                                                             )
                                                           # ( RemainderInteger
-                                                              # bind_cc
+                                                              # bind_ec
                                                               # (10 :: Integer)
                                                             )
                                                         , !bind_fb
@@ -97,11 +97,11 @@
                                [ \g h ->
                                    AppendString
                                    # ( AppendString
-                                       # !bind_lc
+                                       # !bind_nc
                                        # (", " :: String)
                                      )
                                    # (d # d # g # h)
-                               , !bind_lc
+                               , !bind_nc
                                ]
                   )
                 # b

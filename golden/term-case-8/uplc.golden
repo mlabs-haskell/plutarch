@@ -1,9 +1,9 @@
-\bh ch dh ->
-  let bind_eh = <UnIData # dh>
-  in case bh
-       [ case ch [AddInteger # !bind_eh # (3 :: Integer), (0 :: Integer)]
-       , let bind_fh = !bind_eh
+\a b c ->
+  let bind_g = <UnIData # c>
+  in case a
+       [ case b [AddInteger # !bind_g # (3 :: Integer), (0 :: Integer)]
+       , let bind_i = !bind_g
          in MultiplyInteger
-            # (AddInteger # bind_fh # (1 :: Integer))
-            # (AddInteger # bind_fh # (2 :: Integer))
+            # (AddInteger # bind_i # (1 :: Integer))
+            # (AddInteger # bind_i # (2 :: Integer))
        ]
