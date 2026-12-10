@@ -26,6 +26,7 @@ module Plutarch.Backend.UPLC
     substituteVarFor,
     substituteForcedVar,
     countForcedVar,
+    collectUniques,
     optimizeUplc,
   )
 where
@@ -269,6 +270,8 @@ substituteVarFor name (UPLCTerm toSub) (UPLCTerm t) = UPLCTerm . go $ t
         if name' == name
           then toSub
           else t'
+      -- Stop where the name is rebound, as below it refers to another variable
+      t'@(UPLC.LamAbs _ name' _) | name' == name -> t'
       UPLC.LamAbs ann name' body -> UPLC.LamAbs ann name' (go body)
       UPLC.Apply ann f x -> UPLC.Apply ann (go f) (go x)
       UPLC.Force ann body -> UPLC.Force ann (go body)
@@ -291,6 +294,8 @@ substituteForcedVar name name' (UPLCTerm t) = UPLCTerm . go $ t
     go = \case
       UPLC.Force _ (UPLC.Var ann n) | n == name -> UPLC.Var ann name'
       t'@(UPLC.Var _ _) -> t'
+      -- Stop where the name is rebound, as below it refers to another variable
+      t'@(UPLC.LamAbs _ n _) | n == name -> t'
       UPLC.LamAbs ann n body -> UPLC.LamAbs ann n (go body)
       UPLC.Apply ann f x -> UPLC.Apply ann (go f) (go x)
       UPLC.Force ann body -> UPLC.Force ann (go body)
@@ -313,7 +318,8 @@ countForcedVar name (UPLCTerm t) = go t
     go = \case
       UPLC.Force _ (UPLC.Var _ n) | n == name -> 1
       UPLC.Var _ _ -> 0
-      UPLC.LamAbs _ _ body -> go body
+      -- Stop where the name is rebound, as below it refers to another variable
+      UPLC.LamAbs _ n body -> if n == name then 0 else go body
       UPLC.Apply _ f x -> go f + go x
       UPLC.Force _ body -> go body
       UPLC.Delay _ body -> go body
@@ -322,6 +328,29 @@ countForcedVar name (UPLCTerm t) = go t
       UPLC.Error _ -> 0
       UPLC.Constr _ _ fields -> sum (fmap go fields)
       UPLC.Case _ scrut handlers -> go scrut + sum (fmap go handlers)
+
+-- | All uniques occurring in a term, both of variables and of lambda binders.
+--
+-- @since 2.0.0
+collectUniques :: UPLCTerm -> Set Int
+collectUniques (UPLCTerm t) = go t
+  where
+    go ::
+      UPLC.Term UPLC.Name UPLC.DefaultUni UPLC.DefaultFun UPLCForm ->
+      Set Int
+    go = \case
+      UPLC.Var _ n -> Set.singleton (uniqueOf n)
+      UPLC.LamAbs _ n body -> Set.insert (uniqueOf n) (go body)
+      UPLC.Apply _ f x -> go f <> go x
+      UPLC.Force _ body -> go body
+      UPLC.Delay _ body -> go body
+      UPLC.Constant _ _ -> Set.empty
+      UPLC.Builtin _ _ -> Set.empty
+      UPLC.Error _ -> Set.empty
+      UPLC.Constr _ _ fields -> foldMap go fields
+      UPLC.Case _ scrut handlers -> go scrut <> foldMap go handlers
+    uniqueOf :: UPLC.Name -> Int
+    uniqueOf (UPLC.Name _ (UPLC.Unique u)) = u
 
 -- | @since 2.0.0
 optimizeUplc :: UPLCTerm -> Either UPLC.FreeVariableError UPLCTerm

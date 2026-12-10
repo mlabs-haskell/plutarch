@@ -74,6 +74,7 @@ import Plutarch.Backend.AST
 import Plutarch.Backend.UPLC
   ( BindingType (Lazily, Strictly),
     UPLCTerm,
+    collectUniques,
     countForcedVar,
     optimizeUplc,
     rewriteUniques,
@@ -233,7 +234,9 @@ fixPrecompiled binds usedNames =
       ANFLeaf (LCompiled ann code) -> do
         currentUsed <- get
         let (code', used') = rewriteUniques code currentUsed
-        put used'
+        -- Register every unique in the code, not just the rewritten ones, so
+        -- that names we generate later can't clash with any of them
+        put (Set.union used' (collectUniques code'))
         pure (ix, ANFLeaf (LCompiled ann code'))
       _ ->
         error $
