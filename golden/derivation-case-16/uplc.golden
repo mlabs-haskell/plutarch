@@ -1,15 +1,15 @@
-let bind_q = <!MkCons>
+let bind_q = !MkCons
     bind_w = ([] :: [Data])
-in let bind_x = <ConstrData
-                 # (case (False :: Bool) [(0 :: Integer), (1 :: Integer)])
-                 # bind_w>
-   in let bind_bb = <ListData
-                     # ( !bind_q
-                         # !bind_x
-                         # (!bind_q # !bind_x # (!bind_q # !bind_x # bind_w))
-                       )>
+in let bind_x = ConstrData
+                # (case (False :: Bool) [(0 :: Integer), (1 :: Integer)])
+                # bind_w
+   in let bind_bb = ListData
+                    # ( bind_q
+                        # bind_x
+                        # (bind_q # bind_x # (bind_q # bind_x # bind_w))
+                      )
       in case
-           (UnListData # !bind_bb)
+           (UnListData # bind_bb)
            [ \a b ->
                case
                  (UnConstrData # a)
@@ -17,42 +17,42 @@ in let bind_x = <ConstrData
                      let bind_gb = \unused_e unused_e -> ERROR
                      in case d
                           [ bind_gb
-                          , let bind_vb = <case b
-                                             [ \g h ->
-                                                 case
-                                                   (UnConstrData # g)
-                                                   [ \i j ->
-                                                       case j
-                                                         [ bind_gb
-                                                         , let bind_pb = <case h
-                                                                            [ \m n ->
-                                                                                case
-                                                                                  (
-                                                                                    UnConstrData
-                                                                                    # m
-                                                                                  )
-                                                                                  [ \o p ->
-                                                                                      case p
-                                                                                        [ bind_gb
-                                                                                        , let bind_jb = <case n
-                                                                                                           [ bind_gb
-                                                                                                           , !bind_bb
-                                                                                                           ]>
-                                                                                          in case o
-                                                                                               [ !bind_jb
-                                                                                               , !bind_jb
-                                                                                               ]
-                                                                                        ]
-                                                                                  ]
-                                                                            ]>
-                                                           in case i
-                                                                [ !bind_pb
-                                                                , !bind_pb
-                                                                ]
-                                                         ]
-                                                   ]
-                                             ]>
-                            in case c [!bind_vb, !bind_vb]
+                          , let bind_vb = case b
+                                            [ \g h ->
+                                                case
+                                                  (UnConstrData # g)
+                                                  [ \i j ->
+                                                      case j
+                                                        [ bind_gb
+                                                        , let bind_pb = case h
+                                                                          [ \m n ->
+                                                                              case
+                                                                                (
+                                                                                  UnConstrData
+                                                                                  # m
+                                                                                )
+                                                                                [ \o p ->
+                                                                                    case p
+                                                                                      [ bind_gb
+                                                                                      , let bind_jb = case n
+                                                                                                        [ bind_gb
+                                                                                                        , bind_bb
+                                                                                                        ]
+                                                                                        in case o
+                                                                                             [ bind_jb
+                                                                                             , bind_jb
+                                                                                             ]
+                                                                                      ]
+                                                                                ]
+                                                                          ]
+                                                          in case i
+                                                               [ bind_pb
+                                                               , bind_pb
+                                                               ]
+                                                        ]
+                                                  ]
+                                            ]
+                            in case c [bind_vb, bind_vb]
                           ]
                  ]
            ]

@@ -28,6 +28,8 @@ module Plutarch.Backend.ANF
     getANFBindAnn,
     analyzeDeps,
     fullPipeline,
+    mustEvaluate,
+    children,
   )
 where
 
@@ -81,7 +83,7 @@ import Plutarch.Backend.AST
     Hash,
   )
 import Plutarch.Backend.AST qualified as AST
-import Plutarch.Backend.UPLC (BindingType (Lazily, Strictly), UPLCTerm)
+import Plutarch.Backend.UPLC (UPLCTerm)
 import Plutarch.Helpers.Pretty (customSet, prettyValueOf, (<:=>))
 import PlutusCore (Some (Some), ValueOf (ValueOf))
 import PlutusCore qualified as PLC
@@ -403,11 +405,14 @@ instance Pretty Rank where
   pretty = viaShow
 
 -- | Describes whether a given ANF bind will be `let`-bound later or not.
--- Additionally, if it should be bound, it specifies whether the bind should be
--- lazy or strict.
+-- Additionally, if it should be bound, specifies a \'binding map\':
+--
+-- * If this is empty, the binding is strict
+-- * Otherwise, it is lazy, with the map entries specifying the 'arm's where the
+--   lazy bindings are used, together with the binds in each arm that use them
 --
 -- @since 2.0.0
-data BindingStatus = ShouldBind BindingType | Shouldn'tBind
+data BindingStatus = ShouldBind (Map Id (NESet Id)) | Shouldn'tBind
   deriving stock
     ( -- | @since 2.0.0
       Show,
@@ -418,10 +423,17 @@ data BindingStatus = ShouldBind BindingType | Shouldn'tBind
 -- | @since 2.0.0
 instance Pretty BindingStatus where
   pretty = \case
-    ShouldBind x -> case x of
-      Strictly -> "Let-bound strictly"
-      Lazily -> "Let-bound lazily"
+    ShouldBind bindMap ->
+      if Map.null bindMap
+        then "Let-bound strictly"
+        else "Let-bound lazily: " <> customSet (fmap prettyKV . Map.toList $ bindMap)
     Shouldn'tBind -> "Inlined"
+    where
+      prettyKV :: forall (ann :: Type). (Id, NESet Id) -> Doc ann
+      prettyKV (specialLoc, occurrences) =
+        pretty specialLoc
+          <> " -> "
+          <> customSet (fmap pretty . GHC.toList $ occurrences)
 
 -- | Annotation for ANF binds with two pieces of information:
 --
@@ -545,7 +557,7 @@ fullPipeline (ANF hashes binds) =
       idealBindSites = Map.mapWithKey (optimizeBindSite onlyDeps) bindSites
       -- Once we know our ideal bind sites, we can determine whether any given
       -- bind should be strictly, or lazily, bound.
-      labelledCandidates = Map.mapWithKey (labelBind binds idealBindSites) candidates
+      labelledCandidates = Map.mapWithKey (labelBind binds onlyDeps idealBindSites) candidates
       -- Reorganize our information to be keyed by _site_, rather than what is
       -- being bound. One site may be the place for multiple bindings.
       bindingsBySite = toBindingsBySite idealBindSites
@@ -582,24 +594,115 @@ fullPipeline (ANF hashes binds) =
 
 -- Helpers
 
--- In order to avoid issues such as
--- https://github.com/mlabs-haskell/plutarch/issues/102, we have to determine
--- whether a given `let`-bind should be performed strictly or lazily.
+-- To avoid issues such as
+-- https://github.com/mlabs-haskell/plutarch/issues/102, we bind strictly only if
+-- the bind is an error-free constexpr (see `isEFC`), or is certainly evaluated
+-- whenever its bind site is. Otherwise, we bind lazily, recording which operands
+-- of the bind site use the bind, and where.
 labelBind ::
   forall (ann :: Type).
   NonEmptyVector (ANFBind ann) ->
+  NonEmptyVector Dependencies ->
   Map Id Id ->
   Id ->
   NESet Id ->
-  BindingType
-labelBind allBinds idealBindSites bind _ = case fromJust (Map.lookup bind idealBindSites) of
-  Id bindSiteIx -> case allBinds NEVector.! bindSiteIx of
-    -- If our bind site is a `case`, we can only bind strictly if the bind is an
-    -- error-free constexpr (EFC).
-    ANFCase {} -> case bind of
-      Id bindIx -> if isEFC (allBinds NEVector.! bindIx) then Strictly else Lazily
-    -- If our bind site is not a `case`, we can always bind strictly
-    _ -> Strictly
+  Map Id (NESet Id)
+labelBind allBinds allDeps idealBindSites = \bind@(Id bindIx) users ->
+  let Id siteIx = fromJust (Map.lookup bind idealBindSites)
+   in if isEFC (allBinds NEVector.! bindIx) || Set.member bind (mustEval Vector.! siteIx)
+        -- is the target bind an EFC, or does computing the bind site always
+        -- compute it? -> bind strictly
+        then Map.empty
+        -- otherwise we bind lazily, and return a map from arms where the target
+        -- bind is used to the binds within the arm that use the target bind
+        else Map.fromList $ do
+          AnId arm <- children (allBinds NEVector.! siteIx)
+          Just uses <- [NESet.nonEmptySet (armUses bind users arm)]
+          pure (arm, uses)
+  where
+    mustEval :: Vector (Set Id)
+    mustEval = mustEvaluate allBinds
+    -- The binds under `arm` (inclusive) that use `bind` directly. If the arm is
+    -- the bind itself, it counts as its own use site.
+    armUses :: Id -> NESet Id -> Id -> Set Id
+    armUses bind users arm@(Id armIx)
+      | arm == bind = Set.singleton arm
+      | otherwise = case allDeps NEVector.! armIx of
+          NoDeps -> Set.empty
+          Deps dir indir ->
+            Set.intersection (NESet.toSet users) . Set.insert arm $ Set.union (NESet.toSet (NEMap.keysSet dir)) indir
+
+-- | The direct operands of an ANF bind.
+--
+-- @since 2.0.0
+children ::
+  forall (ann :: Type).
+  ANFBind ann ->
+  [Ref]
+children = \case
+  ANFLeaf _ -> []
+  ANFForce _ r -> [r]
+  ANFDelay _ r -> [r]
+  ANFLam _ _ body -> [body]
+  ANFFix _ _ body -> [body]
+  ANFApply _ f xs -> f : NEVector.toList xs
+  ANFConstr _ _ fields -> Vector.toList fields
+  ANFCase _ scrut handlers -> scrut : NEVector.toList handlers
+  ANFCompose _ components -> NEVector.toList components
+
+-- | @mustEvaluate binds ! i@ holds the binds that are always computed when bind
+-- @i@ is computed, including @i@ itself. E.g. computing @f a b@ computes @f@,
+-- @a@ and @b@, but computing @\\x -> body@ doesn't compute @body@.
+--
+-- It may leave out some binds that are always computed (e.g. the body of a
+-- fixpoint, or of a forced variable that holds a @delay@), but never includes
+-- a bind that might not be.
+--
+-- @since 2.0.0
+mustEvaluate ::
+  forall (ann :: Type).
+  NonEmptyVector (ANFBind ann) ->
+  Vector (Set Id)
+mustEvaluate allBinds = mustEval
+  where
+    mustEval :: Vector (Set Id)
+    mustEval = Vector.generate (NEVector.length allBinds) $ \ix ->
+      Set.insert (Id ix) $ case allBinds NEVector.! ix of
+        -- Leaves don't refer to other binds
+        ANFLeaf _ -> Set.empty
+        -- Forcing a delay runs its body
+        ANFForce _ r -> refEval r <> forcedEval r
+        -- A delay's body only runs when forced
+        ANFDelay _ _ -> Set.empty
+        -- A lambda's body only runs when applied
+        ANFLam {} -> Set.empty
+        -- Computing a fixpoint just builds the recursive function, as its body
+        -- is usually a lambda, so this adds nothing useful. If the body is not
+        -- a lambda, it does get computed once, but we conservatively ignore it.
+        ANFFix {} -> Set.empty
+        -- Applying a lambda to all of its arguments runs its body
+        ANFApply _ f xs -> refEval f <> foldMap refEval xs <> appliedEval f xs
+        ANFConstr _ _ fields -> foldMap refEval fields
+        -- Only one handler runs, so only what every handler evaluates counts
+        ANFCase _ scrut handlers ->
+          refEval scrut <> NEVector.foldl1' Set.intersection (NEVector.map refEval handlers)
+        -- A composition compiles to a lambda, whose body only runs when applied
+        ANFCompose _ _ -> Set.empty
+    refEval :: Ref -> Set Id
+    refEval = \case
+      AVar _ -> Set.empty
+      AnId (Id ix) -> mustEval Vector.! ix
+    forcedEval :: Ref -> Set Id
+    forcedEval = \case
+      AnId (Id ix) | ANFDelay _ body <- allBinds NEVector.! ix -> refEval body
+      _ -> Set.empty
+    appliedEval :: Ref -> NonEmptyVector Ref -> Set Id
+    appliedEval f xs = case f of
+      AnId (Id ix)
+        | ANFLam _ bvs body <- allBinds NEVector.! ix,
+          NEVector.length xs >= NEVector.length bvs ->
+            refEval body
+      _ -> Set.empty
 
 -- Determines whether a bind is an error-free constexpr (EFC): a bind whose
 -- evaluation can never fail or loop.
@@ -681,14 +784,15 @@ toBindingsBySite = Map.foldrWithKey go Map.empty
 
 -- Construct the final analysis.
 analyze ::
-  Map Id BindingType ->
+  Map Id (Map Id (NESet Id)) ->
   Map Id (NEMap Rank (NESet Id)) ->
   Int ->
   ANFBind Dependencies ->
   ANFBind Analysis
-analyze candidatesByType rankedBindings bindIx bind = case Map.lookup (Id bindIx) rankedBindings of
-  Nothing -> Analysis status Map.empty <$ bind
-  Just toLetBind -> Analysis status (NEMap.toMap toLetBind) <$ bind
+analyze candidatesByType rankedBindings bindIx bind =
+  case Map.lookup (Id bindIx) rankedBindings of
+    Nothing -> Analysis status Map.empty <$ bind
+    Just toLetBind -> Analysis status (NEMap.toMap toLetBind) <$ bind
   where
     status :: BindingStatus
     status = maybe Shouldn'tBind ShouldBind . Map.lookup (Id bindIx) $ candidatesByType

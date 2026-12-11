@@ -1,0 +1,26 @@
+(\a b ->
+  case a
+    [ case a [0 :: Integer, AddInteger # (UnIData # b) # 7 :: Integer]
+    , AddInteger
+      # (
+          COMPILED{\a b c ->
+                     let bind_g = <UnIData # c>
+                     in case a
+                          [ case b
+                              [ AddInteger # !bind_g # (3 :: Integer)
+                              , (0 :: Integer)
+                              ]
+                          , let bind_i = !bind_g
+                            in MultiplyInteger
+                               # (AddInteger # bind_i # (1 :: Integer))
+                               # (AddInteger # bind_i # (2 :: Integer))
+                          ]}
+          # True :: Bool
+          # False :: Bool
+          # (IData # 100 :: Integer)
+        )
+      # (AddInteger # (UnIData # b) # (UnIData # b))
+    ]
+)
+# True :: Bool
+# (IData # 7 :: Integer)

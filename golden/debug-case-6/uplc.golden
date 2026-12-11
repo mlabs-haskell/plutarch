@@ -13,7 +13,7 @@
                 bind_nb = ("7" :: String)
                 bind_ob = ("8" :: String)
                 bind_pb = ("9" :: String)
-                bind_oc = (", " :: String)
+                bind_qc = (", " :: String)
             in AppendString
                # ( AppendString
                    # ( AppendString
@@ -22,21 +22,21 @@
                            (\d ->
                              let bind_wb = <(\mArg_i -> mArg_i # mArg_i)
                                             # (\e f g ->
-                                                let bind_sb = <(\h ->
-                                                                 case h
-                                                                   [ bind_gb
-                                                                   , bind_hb
-                                                                   , bind_ib
-                                                                   , bind_jb
-                                                                   , bind_kb
-                                                                   , bind_lb
-                                                                   , bind_mb
-                                                                   , bind_nb
-                                                                   , bind_ob
-                                                                   , bind_pb
-                                                                   ]
-                                                               )
-                                                               # g>
+                                                let bind_sb = (\h ->
+                                                                case h
+                                                                  [ bind_gb
+                                                                  , bind_hb
+                                                                  , bind_ib
+                                                                  , bind_jb
+                                                                  , bind_kb
+                                                                  , bind_lb
+                                                                  , bind_mb
+                                                                  , bind_nb
+                                                                  , bind_ob
+                                                                  , bind_pb
+                                                                  ]
+                                                              )
+                                                              # g
                                                 in case
                                                      ( EqualsInteger
                                                        # f
@@ -54,8 +54,8 @@
                                                                # (10 :: Integer)
                                                              )
                                                          )
-                                                       # !bind_sb
-                                                     , !bind_sb
+                                                       # bind_sb
+                                                     , bind_sb
                                                      ]
                                               )>
                              in case
@@ -76,21 +76,21 @@
                                   , AppendString
                                     # ("-" :: String)
                                     # (
-                                        let bind_dc = <SubtractInteger
-                                                       # (0 :: Integer)
-                                                       # d>
+                                        let bind_fc = SubtractInteger
+                                                      # (0 :: Integer)
+                                                      # d
                                         in case
                                              ( EqualsInteger
-                                               # !bind_dc
+                                               # bind_fc
                                                # (0 :: Integer)
                                              )
                                              [ !bind_wb
                                                # ( QuotientInteger
-                                                   # !bind_dc
+                                                   # bind_fc
                                                    # (10 :: Integer)
                                                  )
                                                # ( RemainderInteger
-                                                   # !bind_dc
+                                                   # bind_fc
                                                    # (10 :: Integer)
                                                  )
                                              , bind_gb
@@ -101,20 +101,20 @@
                            # b
                          )
                      )
-                   # bind_oc
+                   # bind_qc
                  )
                # (
                    (\o ->
-                     let bind_rc = <LengthOfByteString # o>
+                     let bind_tc = LengthOfByteString # o
                      in case
-                          (EqualsInteger # !bind_rc # (0 :: Integer))
+                          (EqualsInteger # bind_tc # (0 :: Integer))
                           [ AppendString
                             # ( AppendString
                                 # ("[" :: String)
                                 # (
                                     ( (\mArg_j -> mArg_j # mArg_j)
                                       # (\p q r s ->
-                                          let bind_dd = \t ->
+                                          let bind_fd = \t ->
                                                           case t
                                                             [ bind_gb
                                                             , bind_hb
@@ -133,33 +133,31 @@
                                                             , ("E" :: String)
                                                             , ("F" :: String)
                                                             ]
-                                              bind_fd = <IndexByteString
-                                                         # q
-                                                         # s>
-                                          in let bind_md = <AppendString
-                                                            # ( AppendString
-                                                                # ("0x" :: String)
-                                                                # ( bind_dd
-                                                                    # (
-                                                                        QuotientInteger
-                                                                        # !bind_fd
-                                                                        # (16 :: Integer)
-                                                                      )
-                                                                  )
-                                                              )
-                                                            # ( bind_dd
-                                                                # (
-                                                                    RemainderInteger
-                                                                    # !bind_fd
-                                                                    # (16 :: Integer)
-                                                                  )
-                                                              )>
+                                              bind_hd = IndexByteString # q # s
+                                          in let bind_od = AppendString
+                                                           # ( AppendString
+                                                               # ("0x" :: String)
+                                                               # ( bind_fd
+                                                                   # (
+                                                                       QuotientInteger
+                                                                       # bind_hd
+                                                                       # (16 :: Integer)
+                                                                     )
+                                                                 )
+                                                             )
+                                                           # ( bind_fd
+                                                               # (
+                                                                   RemainderInteger
+                                                                   # bind_hd
+                                                                   # (16 :: Integer)
+                                                                 )
+                                                             )
                                              in case
                                                   (EqualsInteger # r # s)
                                                   [ AppendString
                                                     # ( AppendString
-                                                        # !bind_md
-                                                        # bind_oc
+                                                        # bind_od
+                                                        # bind_qc
                                                       )
                                                     # ( (p # p)
                                                         # q
@@ -169,13 +167,13 @@
                                                             # (1 :: Integer)
                                                           )
                                                       )
-                                                  , !bind_md
+                                                  , bind_od
                                                   ]
                                         )
                                     )
                                     # o
                                     # ( SubtractInteger
-                                        # !bind_rc
+                                        # bind_tc
                                         # (1 :: Integer)
                                       )
                                     # (0 :: Integer)

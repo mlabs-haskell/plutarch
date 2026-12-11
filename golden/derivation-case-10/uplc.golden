@@ -1,13 +1,13 @@
 let bind_r = (", " :: String)
     bind_fb = ("0" :: String)
-    bind_ac = ("-" :: String)
-    bind_kc = ("\n" :: String)
-    bind_nc = ("}" :: String)
-    bind_sc = ("false" :: String)
-    bind_tc = ("true" :: String)
-in let bind_vb = (\mArg_a -> mArg_a # mArg_a)
-                 # (\e f g ->
-                     let bind_rb = <(\h ->
+    bind_ec = ("-" :: String)
+    bind_oc = ("\n" :: String)
+    bind_rc = ("}" :: String)
+    bind_wc = ("false" :: String)
+    bind_xc = ("true" :: String)
+in let bind_vb = <(\mArg_a -> mArg_a # mArg_a)
+                  # (\e f g ->
+                      let bind_rb = (\h ->
                                       case h
                                         [ bind_fb
                                         , ("1" :: String)
@@ -21,19 +21,19 @@ in let bind_vb = (\mArg_a -> mArg_a # mArg_a)
                                         , ("9" :: String)
                                         ]
                                     )
-                                    # g>
-                     in case
-                          (EqualsInteger # f # (0 :: Integer))
-                          [ AppendString
-                            # ( e
-                                # e
-                                # (QuotientInteger # f # (10 :: Integer))
-                                # (RemainderInteger # f # (10 :: Integer))
-                              )
-                            # !bind_rb
-                          , !bind_rb
-                          ]
-                   )
+                                    # g
+                      in case
+                           (EqualsInteger # f # (0 :: Integer))
+                           [ AppendString
+                             # ( e
+                                 # e
+                                 # (QuotientInteger # f # (10 :: Integer))
+                                 # (RemainderInteger # f # (10 :: Integer))
+                               )
+                             # bind_rb
+                           , bind_rb
+                           ]
+                    )>
    in (\unused_b unused_b c -> c # (2 :: Integer) # (False :: Bool))
       # (\d ->
           AppendString
@@ -47,29 +47,29 @@ in let bind_vb = (\mArg_a -> mArg_a # mArg_a)
                             (LessThanEqualsInteger # d # (-1 :: Integer))
                             [ case
                                 (EqualsInteger # d # (0 :: Integer))
-                                [ bind_vb
+                                [ !bind_vb
                                   # (QuotientInteger # d # (10 :: Integer))
                                   # (RemainderInteger # d # (10 :: Integer))
                                 , bind_fb
                                 ]
                             , AppendString
-                              # bind_ac
+                              # bind_ec
                               # (
-                                  let bind_cc = <SubtractInteger
-                                                 # (0 :: Integer)
-                                                 # d>
+                                  let bind_gc = SubtractInteger
+                                                # (0 :: Integer)
+                                                # d
                                   in case
                                        ( EqualsInteger
-                                         # !bind_cc
+                                         # bind_gc
                                          # (0 :: Integer)
                                        )
-                                       [ bind_vb
+                                       [ !bind_vb
                                          # ( QuotientInteger
-                                             # !bind_cc
+                                             # bind_gc
                                              # (10 :: Integer)
                                            )
                                          # ( RemainderInteger
-                                             # !bind_cc
+                                             # bind_gc
                                              # (10 :: Integer)
                                            )
                                        , bind_fb
@@ -77,10 +77,10 @@ in let bind_vb = (\mArg_a -> mArg_a # mArg_a)
                                 )
                             ]
                         )
-                      # bind_kc
+                      # bind_oc
                     )
                 )
-              # bind_nc
+              # bind_rc
             )
         )
       # (\o ->
@@ -89,9 +89,9 @@ in let bind_vb = (\mArg_a -> mArg_a # mArg_a)
           # ( AppendString
               # ( AppendString
                   # bind_r
-                  # (AppendString # (case o [bind_sc, bind_tc]) # bind_kc)
+                  # (AppendString # (case o [bind_wc, bind_xc]) # bind_oc)
                 )
-              # bind_nc
+              # bind_rc
             )
         )
       # (\p q ->
@@ -106,29 +106,29 @@ in let bind_vb = (\mArg_a -> mArg_a # mArg_a)
                             (LessThanEqualsInteger # p # (-1 :: Integer))
                             [ case
                                 (EqualsInteger # p # (0 :: Integer))
-                                [ bind_vb
+                                [ !bind_vb
                                   # (QuotientInteger # p # (10 :: Integer))
                                   # (RemainderInteger # p # (10 :: Integer))
                                 , bind_fb
                                 ]
                             , AppendString
-                              # bind_ac
+                              # bind_ec
                               # (
-                                  let bind_hd = <SubtractInteger
-                                                 # (0 :: Integer)
-                                                 # p>
+                                  let bind_ld = SubtractInteger
+                                                # (0 :: Integer)
+                                                # p
                                   in case
                                        ( EqualsInteger
-                                         # !bind_hd
+                                         # bind_ld
                                          # (0 :: Integer)
                                        )
-                                       [ bind_vb
+                                       [ !bind_vb
                                          # ( QuotientInteger
-                                             # !bind_hd
+                                             # bind_ld
                                              # (10 :: Integer)
                                            )
                                          # ( RemainderInteger
-                                             # !bind_hd
+                                             # bind_ld
                                              # (10 :: Integer)
                                            )
                                        , bind_fb
@@ -136,15 +136,15 @@ in let bind_vb = (\mArg_a -> mArg_a # mArg_a)
                                 )
                             ]
                         )
-                      # bind_kc
+                      # bind_oc
                     )
                 )
               # ( AppendString
                   # ( AppendString
                       # bind_r
-                      # (AppendString # (case q [bind_sc, bind_tc]) # bind_kc)
+                      # (AppendString # (case q [bind_wc, bind_xc]) # bind_oc)
                     )
-                  # bind_nc
+                  # bind_rc
                 )
             )
         )

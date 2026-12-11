@@ -1,13 +1,7 @@
-\a ->
-  case
-    (UnConstrData # a)
-    [ \b c ->
-        case c
-          [ \d e ->
-              case b
-                [ !HeadList # [2] :: [Integer]
-                , !HeadList # [2] :: [Integer]
-                , AddInteger # (UnIData # d) # (UnIData # (!HeadList # e))
-                ]
-          ]
+\a b c ->
+  case a
+    [ case b [AddInteger # (UnIData # c) # 3 :: Integer, 0 :: Integer]
+    , MultiplyInteger
+      # (AddInteger # (UnIData # c) # 1 :: Integer)
+      # (AddInteger # (UnIData # c) # 2 :: Integer)
     ]

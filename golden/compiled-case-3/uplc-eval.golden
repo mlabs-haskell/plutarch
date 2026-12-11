@@ -1,0 +1,26 @@
+\a ->
+  case
+    (UnConstrData # a)
+    [ \b c ->
+        case c
+          [ \d e ->
+              (\bind_f ->
+                (\bind_g ->
+                  (\bind_h ->
+                    case b
+                      [ !bind_h
+                      , !bind_h
+                      , AddInteger
+                        # bind_g
+                        # ( (\bind_i -> MultiplyInteger # bind_i # bind_i)
+                            # (UnIData # (!HeadList # e))
+                          )
+                      ]
+                  )
+                  # <AddInteger # bind_g # bind_g>
+                )
+                # (MultiplyInteger # bind_f # bind_f)
+              )
+              # (UnIData # d)
+          ]
+    ]

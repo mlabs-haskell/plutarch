@@ -314,7 +314,9 @@ ANF Annotations:
  #17 := Let-bound strictly, required let-binds here: {}
  #18 := Inlined, required let-binds here: {}
  #19 := Inlined, required let-binds here: {}
- #20 := Let-bound lazily, required let-binds here: {}
+ #20 := Let-bound lazily: { #69 -> {#22, #25, #50, #51, #56}
+                          ,  #132 -> {#22, #25, #50, #51, #56}
+                          }, required let-binds here: {}
  #21 := Inlined, required let-binds here: {}
  #22 := Inlined, required let-binds here: {}
  #23 := Inlined, required let-binds here: {}
@@ -339,18 +341,22 @@ ANF Annotations:
  #42 := Let-bound strictly, required let-binds here: {}
  #43 := Inlined, required let-binds here: {}
  #44 := Inlined, required let-binds here: {}
- #45 := Let-bound lazily, required let-binds here: {}
+ #45 := Let-bound strictly, required let-binds here: {}
  #46 := Inlined, required let-binds here: {}
  #47 := Inlined, required let-binds here: {Rank 0 -> {#45}}
  #48 := Inlined, required let-binds here: {}
- #49 := Let-bound lazily, required let-binds here: {}
+ #49 := Let-bound lazily: { #69 -> {#52, #60}
+                          ,  #132 -> {#52, #60}
+                          }, required let-binds here: {}
  #50 := Inlined, required let-binds here: {}
  #51 := Inlined, required let-binds here: {}
  #52 := Inlined, required let-binds here: {}
  #53 := Inlined, required let-binds here: {}
  #54 := Inlined, required let-binds here: {}
  #55 := Inlined, required let-binds here: {}
- #56 := Let-bound lazily, required let-binds here: {}
+ #56 := Let-bound lazily: { #69 -> {#57, #58, #59}
+                          ,  #132 -> {#57, #58, #59}
+                          }, required let-binds here: {}
  #57 := Inlined, required let-binds here: {}
  #58 := Inlined, required let-binds here: {}
  #59 := Inlined, required let-binds here: {}
@@ -360,15 +366,17 @@ ANF Annotations:
  #63 := Inlined, required let-binds here: {}
  #64 := Let-bound strictly, required let-binds here: {}
  #65 := Inlined, required let-binds here: {}
- #66 := Let-bound lazily, required let-binds here: {}
+ #66 := Let-bound lazily: { #69 -> {#68}
+                          ,  #132 -> {#131}
+                          }, required let-binds here: {}
  #67 := Let-bound strictly, required let-binds here: {}
  #68 := Inlined, required let-binds here: {}
  #69 := Inlined, required let-binds here: {}
  #70 := Inlined, required let-binds here: {}
  #71 := Inlined, required let-binds here: {}
  #72 := Inlined, required let-binds here: {}
- #73 := Let-bound lazily, required let-binds here: {}
- #74 := Let-bound lazily, required let-binds here: {}
+ #73 := Let-bound strictly, required let-binds here: {}
+ #74 := Let-bound strictly, required let-binds here: {}
  #75 := Inlined, required let-binds here: {}
  #76 := Let-bound strictly, required let-binds here: {}
  #77 := Inlined, required let-binds here: {}
@@ -382,14 +390,14 @@ ANF Annotations:
  #85 := Inlined, required let-binds here: {}
  #86 := Let-bound strictly, required let-binds here: {}
  #87 := Inlined, required let-binds here: {}
- #88 := Let-bound lazily, required let-binds here: {}
+ #88 := Let-bound strictly, required let-binds here: {}
  #89 := Inlined, required let-binds here: {}
  #90 := Inlined, required let-binds here: {}
  #91 := Inlined, required let-binds here: {}
  #92 := Inlined, required let-binds here: {}
  #93 := Inlined, required let-binds here: {}
  #94 := Inlined, required let-binds here: {}
- #95 := Let-bound lazily, required let-binds here: {}
+ #95 := Let-bound strictly, required let-binds here: {}
  #96 := Inlined, required let-binds here: {}
  #97 := Inlined, required let-binds here: {}
  #98 := Inlined, required let-binds here: {}
@@ -398,7 +406,9 @@ ANF Annotations:
  #101 := Inlined, required let-binds here: {}
  #102 := Inlined, required let-binds here: {Rank 0 -> {#88}, Rank 1 -> {#95}}
  #103 := Inlined, required let-binds here: {}
- #104 := Let-bound lazily, required let-binds here: {}
+ #104 := Let-bound lazily: { #115 -> {#106}
+                           ,  #132 -> {#124}
+                           }, required let-binds here: {}
  #105 := Inlined, required let-binds here: {}
  #106 := Inlined, required let-binds here: {}
  #107 := Inlined, required let-binds here: {}
@@ -414,8 +424,8 @@ ANF Annotations:
  #117 := Inlined, required let-binds here: {}
  #118 := Inlined, required let-binds here: {}
  #119 := Inlined, required let-binds here: {}
- #120 := Let-bound lazily, required let-binds here: {}
- #121 := Let-bound lazily, required let-binds here: {}
+ #120 := Let-bound strictly, required let-binds here: {}
+ #121 := Let-bound strictly, required let-binds here: {}
  #122 := Inlined, required let-binds here: {}
  #123 := Inlined, required let-binds here: {}
  #124 := Inlined, required let-binds here: {}

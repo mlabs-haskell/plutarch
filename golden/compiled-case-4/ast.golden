@@ -1,0 +1,61 @@
+<Apply
+  <\a b -> 
+    <case
+      a 
+      [
+        <case
+          a 
+          [
+            <0 :: Integer>@mqE7eqJLvgvN, 
+            <Apply
+              <AddInteger>@m5XKL3leqWoN
+              [
+                <Apply<UnIData>@odtykDZ33Rd [b]>@zm6Me1AyiiwN, 
+                <7 :: Integer>@cdT7DHO7S9s
+              ]
+            >@ntimBz2fYIt
+          ]
+        >@gL4UMbYLhBdN, 
+        <Apply
+          <AddInteger>@m5XKL3leqWoN
+          [
+            <Apply
+              <
+                COMPILED:{\a b c ->
+                            let bind_g = <UnIData # c>
+                            in case a
+                                 [ case b
+                                     [ AddInteger # !bind_g # (3 :: Integer)
+                                     , (0 :: Integer)
+                                     ]
+                                 , let bind_i = !bind_g
+                                   in MultiplyInteger
+                                      # (AddInteger # bind_i # (1 :: Integer))
+                                      # (AddInteger # bind_i # (2 :: Integer))
+                                 ]}
+              >@dTTDrAb0I2n
+              [
+                <True :: Bool>@nAyEnYBEW9k, 
+                <False :: Bool>@ofkSqfsbj7l, 
+                <Apply
+                  <IData>@lq7M85OSbvc [<100 :: Integer>@eCL42vJDU9CN]
+                >@yaObZAUGyUk
+              ]
+            >@wdp0WibBGFfN, 
+            <Apply
+              <AddInteger>@m5XKL3leqWoN
+              [
+                <Apply<UnIData>@odtykDZ33Rd [b]>@zm6Me1AyiiwN, 
+                <Apply<UnIData>@odtykDZ33Rd [b]>@zm6Me1AyiiwN
+              ]
+            >@hkGs6IyCABiN
+          ]
+        >@e3oVrMXnRCo
+      ]
+    >@cEAToZk0UaeN
+  >@nt695H97MiqN
+  [
+    <True :: Bool>@nAyEnYBEW9k, 
+    <Apply<IData>@lq7M85OSbvc [<7 :: Integer>@cdT7DHO7S9s]>@nt4aVW8oFAq
+  ]
+>@jjgBFVJZaQd
