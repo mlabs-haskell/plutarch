@@ -27,7 +27,8 @@ goldens =
       internalGolden Don'tEvaluateUPLC "shared force in a nested branch" "Term Case 9" case9,
       internalGolden EvaluateUPLC "unused parameter doesn't capture generated names" "Term Case 10" case10,
       internalGolden EvaluateUPLC "identity applied to more than one argument" "Term Case 11" case11,
-      debugGolden EvaluateUPLC "Shared case handlers" "Term Case 12" case12
+      debugGolden EvaluateUPLC "Shared case handlers" "Term Case 12" case12,
+      releaseGolden Don'tEvaluateUPLC "constant folding under a lambda" "Term Case 13" case13
     ]
 
 -- Cases
@@ -130,3 +131,8 @@ case12 = plam1 $ \x -> pmatch x $ \case
   PThisData _ -> BF.pheadList # pconstant [2]
   PThatData _ -> BF.pheadList # pconstant [2]
   PTheseData i j -> pfromData i #+ pfromData j
+
+-- Checks whether the external UPLC optimizer folds a closed builtin application.
+-- It's under a lambda, so whole-program pre-evaluation can't fold it.
+case13 :: Term (PInteger :~> PInteger)
+case13 = plam1 $ \x -> x #+ (pconstant 1 #+ pconstant 2)

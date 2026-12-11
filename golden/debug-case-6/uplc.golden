@@ -3,16 +3,16 @@
     [ \b c ->
         AppendString
         # (
-            let bind_gb = <("0" :: String)>
-                bind_hb = <("1" :: String)>
-                bind_ib = <("2" :: String)>
-                bind_jb = <("3" :: String)>
-                bind_kb = <("4" :: String)>
-                bind_lb = <("5" :: String)>
-                bind_mb = <("6" :: String)>
-                bind_nb = <("7" :: String)>
-                bind_ob = <("8" :: String)>
-                bind_pb = <("9" :: String)>
+            let bind_gb = ("0" :: String)
+                bind_hb = ("1" :: String)
+                bind_ib = ("2" :: String)
+                bind_jb = ("3" :: String)
+                bind_kb = ("4" :: String)
+                bind_lb = ("5" :: String)
+                bind_mb = ("6" :: String)
+                bind_nb = ("7" :: String)
+                bind_ob = ("8" :: String)
+                bind_pb = ("9" :: String)
                 bind_qc = (", " :: String)
             in AppendString
                # ( AppendString
@@ -24,16 +24,16 @@
                                             # (\e f g ->
                                                 let bind_sb = (\h ->
                                                                 case h
-                                                                  [ !bind_gb
-                                                                  , !bind_hb
-                                                                  , !bind_ib
-                                                                  , !bind_jb
-                                                                  , !bind_kb
-                                                                  , !bind_lb
-                                                                  , !bind_mb
-                                                                  , !bind_nb
-                                                                  , !bind_ob
-                                                                  , !bind_pb
+                                                                  [ bind_gb
+                                                                  , bind_hb
+                                                                  , bind_ib
+                                                                  , bind_jb
+                                                                  , bind_kb
+                                                                  , bind_lb
+                                                                  , bind_mb
+                                                                  , bind_nb
+                                                                  , bind_ob
+                                                                  , bind_pb
                                                                   ]
                                                               )
                                                               # g
@@ -71,7 +71,7 @@
                                             # d
                                             # (10 :: Integer)
                                           )
-                                      , !bind_gb
+                                      , bind_gb
                                       ]
                                   , AppendString
                                     # ("-" :: String)
@@ -93,7 +93,7 @@
                                                    # bind_fc
                                                    # (10 :: Integer)
                                                  )
-                                             , !bind_gb
+                                             , bind_gb
                                              ]
                                       )
                                   ]
@@ -116,16 +116,16 @@
                                       # (\p q r s ->
                                           let bind_fd = \t ->
                                                           case t
-                                                            [ !bind_gb
-                                                            , !bind_hb
-                                                            , !bind_ib
-                                                            , !bind_jb
-                                                            , !bind_kb
-                                                            , !bind_lb
-                                                            , !bind_mb
-                                                            , !bind_nb
-                                                            , !bind_ob
-                                                            , !bind_pb
+                                                            [ bind_gb
+                                                            , bind_hb
+                                                            , bind_ib
+                                                            , bind_jb
+                                                            , bind_kb
+                                                            , bind_lb
+                                                            , bind_mb
+                                                            , bind_nb
+                                                            , bind_ob
+                                                            , bind_pb
                                                             , ("A" :: String)
                                                             , ("B" :: String)
                                                             , ("C" :: String)

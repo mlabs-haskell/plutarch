@@ -233,36 +233,16 @@ ANF Annotations:
  #12 := Inlined, required let-binds here: {}
  #13 := Inlined, required let-binds here: {}
  #14 := Inlined, required let-binds here: {}
- #15 := Let-bound lazily: { #50 -> {#25, #35, #43}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #16 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #17 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #18 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #19 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #20 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #21 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #22 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #23 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
- #24 := Let-bound lazily: { #50 -> {#25}
-                          ,  #91 -> {#63}
-                          }, required let-binds here: {}
+ #15 := Let-bound strictly, required let-binds here: {}
+ #16 := Let-bound strictly, required let-binds here: {}
+ #17 := Let-bound strictly, required let-binds here: {}
+ #18 := Let-bound strictly, required let-binds here: {}
+ #19 := Let-bound strictly, required let-binds here: {}
+ #20 := Let-bound strictly, required let-binds here: {}
+ #21 := Let-bound strictly, required let-binds here: {}
+ #22 := Let-bound strictly, required let-binds here: {}
+ #23 := Let-bound strictly, required let-binds here: {}
+ #24 := Let-bound strictly, required let-binds here: {}
  #25 := Inlined, required let-binds here: {}
  #26 := Inlined, required let-binds here: {}
  #27 := Let-bound strictly, required let-binds here: {}

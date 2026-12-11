@@ -596,8 +596,9 @@ fullPipeline (ANF hashes binds) =
 
 -- To avoid issues such as
 -- https://github.com/mlabs-haskell/plutarch/issues/102, we bind strictly only if
--- the bind is certainly evaluated whenever its bind site is. Otherwise, we bind
--- lazily, recording which operands of the bind site use the bind, and where.
+-- the bind is an error-free constexpr (see `isEFC`), or is certainly evaluated
+-- whenever its bind site is. Otherwise, we bind lazily, recording which operands
+-- of the bind site use the bind, and where.
 labelBind ::
   forall (ann :: Type).
   NonEmptyVector (ANFBind ann) ->
@@ -606,10 +607,11 @@ labelBind ::
   Id ->
   NESet Id ->
   Map Id (NESet Id)
-labelBind allBinds allDeps idealBindSites = \bind users ->
+labelBind allBinds allDeps idealBindSites = \bind@(Id bindIx) users ->
   let Id siteIx = fromJust (Map.lookup bind idealBindSites)
-   in if Set.member bind (mustEval Vector.! siteIx)
-        -- does computing the bind site always compute the target bind? -> bind strictly
+   in if isEFC (allBinds NEVector.! bindIx) || Set.member bind (mustEval Vector.! siteIx)
+        -- is the target bind an EFC, or does computing the bind site always
+        -- compute it? -> bind strictly
         then Map.empty
         -- otherwise we bind lazily, and return a map from arms where the target
         -- bind is used to the binds within the arm that use the target bind
@@ -701,6 +703,36 @@ mustEvaluate allBinds = mustEval
           NEVector.length xs >= NEVector.length bvs ->
             refEval body
       _ -> Set.empty
+
+-- Determines whether a bind is an error-free constexpr (EFC): a bind whose
+-- evaluation can never fail or loop.
+--
+-- This is deliberately very simple, non-recursive and conservative, and makes
+-- no assumptions that could affect correctness: we only accept values, as
+-- evaluating a value just produces it, regardless of what it contains.
+--
+isEFC :: forall (ann :: Type). ANFBind ann -> Bool
+isEFC = \case
+  ANFLeaf ell -> case ell of
+    LConstant {} -> True
+    LBuiltin {} -> True
+    -- Precompiled code may do arbitrary work
+    LCompiled {} -> False
+    LError {} -> False
+  -- Forcing runs the delayed computation
+  ANFForce {} -> False
+  -- A delay's body only runs when forced
+  ANFDelay {} -> True
+  -- A lambda's body only runs when applied
+  ANFLam {} -> True
+  -- Computing a fixpoint runs its body
+  ANFFix {} -> False
+  -- Applications, constructors and cases are computations
+  ANFApply {} -> False
+  ANFConstr {} -> False
+  ANFCase {} -> False
+  -- A composition compiles to a lambda, whose body only runs when applied
+  ANFCompose {} -> True
 
 rankBindings ::
   NonEmptyVector Dependencies ->
@@ -978,10 +1010,11 @@ collectVarDeps binds (Id i) = case binds NEVector.! i of
       AnId j -> collectVarDeps binds j
     combine :: Set Hash -> Ref -> Set Hash
     combine acc = Set.union acc . refToVars
-    bvToHash :: BoundVar -> Hash
-    bvToHash (BoundVar h _) = h
     bvsToHashes :: NonEmptyVector (Maybe BoundVar) -> Set Hash
     bvsToHashes = NEVector.foldl' (\acc -> maybe acc (\bv -> Set.insert (bvToHash bv) acc)) Set.empty
+
+bvToHash :: BoundVar -> Hash
+bvToHash (BoundVar h _) = h
 
 bvWithMultiplicity ::
   forall (a :: Type) (m :: Type -> Type).

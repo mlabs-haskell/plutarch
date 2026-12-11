@@ -122,12 +122,8 @@ ANF Annotations:
  #18 := Inlined, required let-binds here: {}
  #19 := Let-bound strictly, required let-binds here: {}
  #20 := Inlined, required let-binds here: {}
- #21 := Let-bound lazily: { #26 -> {#23}
-                          ,  #42 -> {#29, #37}
-                          }, required let-binds here: {}
- #22 := Let-bound lazily: { #26 -> {#23}
-                          ,  #42 -> {#29, #37}
-                          }, required let-binds here: {}
+ #21 := Let-bound strictly, required let-binds here: {}
+ #22 := Let-bound strictly, required let-binds here: {}
  #23 := Inlined, required let-binds here: {}
  #24 := Let-bound strictly, required let-binds here: {}
  #25 := Inlined, required let-binds here: {}

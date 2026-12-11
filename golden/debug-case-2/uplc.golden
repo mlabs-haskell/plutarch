@@ -1,10 +1,10 @@
 let bind_h = (-12345 :: Integer)
-    bind_v = <("0" :: String)>
+    bind_v = ("0" :: String)
 in let bind_lb = <(\mArg_e -> mArg_e # mArg_e)
                   # (\a b c ->
                       let bind_hb = (\d ->
                                       case d
-                                        [ !bind_v
+                                        [ bind_v
                                         , ("1" :: String)
                                         , ("2" :: String)
                                         , ("3" :: String)
@@ -36,7 +36,7 @@ in let bind_lb = <(\mArg_e -> mArg_e # mArg_e)
             [ !bind_lb
               # (QuotientInteger # bind_h # (10 :: Integer))
               # (RemainderInteger # bind_h # (10 :: Integer))
-            , !bind_v
+            , bind_v
             ]
         , AppendString
           # ("-" :: String)
@@ -47,7 +47,7 @@ in let bind_lb = <(\mArg_e -> mArg_e # mArg_e)
                    [ !bind_lb
                      # (QuotientInteger # bind_ub # (10 :: Integer))
                      # (RemainderInteger # bind_ub # (10 :: Integer))
-                   , !bind_v
+                   , bind_v
                    ]
             )
         ]

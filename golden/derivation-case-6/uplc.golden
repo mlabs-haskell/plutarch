@@ -16,8 +16,8 @@ case
                 let bind_u = (", " :: String)
                     bind_z = \e unused_f ->
                                case e [(False :: Bool), (True :: Bool)]
-                    bind_bb = <("false" :: String)>
-                    bind_cb = <("true" :: String)>
+                    bind_bb = ("false" :: String)
+                    bind_cb = ("true" :: String)
                     bind_eb = ("\n" :: String)
                 in AppendString
                    # ( AppendString
@@ -26,7 +26,7 @@ case
                            # (
                                case
                                  (case (UnConstrData # c) [bind_z])
-                                 [!bind_bb, !bind_cb]
+                                 [bind_bb, bind_cb]
                              )
                            # bind_eb
                          )
@@ -38,7 +38,7 @@ case
                                # (
                                    case
                                      (case (UnConstrData # a) [bind_z])
-                                     [!bind_bb, !bind_cb]
+                                     [bind_bb, bind_cb]
                                  )
                                # bind_eb
                              )
@@ -54,7 +54,7 @@ case
                                              (UnConstrData # (!HeadList # d))
                                              [bind_z]
                                          )
-                                         [!bind_bb, !bind_cb]
+                                         [bind_bb, bind_cb]
                                      )
                                    # bind_eb
                                  )

@@ -104,9 +104,7 @@ ANF Annotations:
  #16 := Inlined, required let-binds here: {}
  #17 := Inlined, required let-binds here: {}
  #18 := Inlined, required let-binds here: {}
- #19 := Let-bound lazily: { #19 -> {#19}
-                          ,  #35 -> {#22, #24, #30}
-                          }, required let-binds here: {}
+ #19 := Let-bound strictly, required let-binds here: {}
  #20 := Inlined, required let-binds here: {}
  #21 := Inlined, required let-binds here: {}
  #22 := Let-bound strictly, required let-binds here: {}

@@ -95,14 +95,9 @@ ANF Annotations:
  #13 := Let-bound strictly, required let-binds here: {}
  #14 := Inlined, required let-binds here: {}
  #15 := Inlined, required let-binds here: {}
- #16 := Let-bound lazily: { #21 -> {#17}
-                          ,  #24 -> {#17}
-                          ,  #32 -> {#25}
-                          }, required let-binds here: {}
+ #16 := Let-bound strictly, required let-binds here: {}
  #17 := Inlined, required let-binds here: {}
- #18 := Let-bound lazily: { #21 -> {#21}
-                          ,  #24 -> {#24}
-                          }, required let-binds here: {}
+ #18 := Let-bound strictly, required let-binds here: {}
  #19 := Inlined, required let-binds here: {}
  #20 := Let-bound lazily: { #21 -> {#21}
                           ,  #32 -> {#32}

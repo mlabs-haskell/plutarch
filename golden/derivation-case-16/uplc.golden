@@ -14,16 +14,16 @@ in let bind_x = ConstrData
                case
                  (UnConstrData # a)
                  [ \c d ->
-                     let bind_gb = <\unused_e unused_e -> ERROR>
+                     let bind_gb = \unused_e unused_e -> ERROR
                      in case d
-                          [ !bind_gb
+                          [ bind_gb
                           , let bind_vb = case b
                                             [ \g h ->
                                                 case
                                                   (UnConstrData # g)
                                                   [ \i j ->
                                                       case j
-                                                        [ !bind_gb
+                                                        [ bind_gb
                                                         , let bind_pb = case h
                                                                           [ \m n ->
                                                                               case
@@ -33,9 +33,9 @@ in let bind_x = ConstrData
                                                                                 )
                                                                                 [ \o p ->
                                                                                     case p
-                                                                                      [ !bind_gb
+                                                                                      [ bind_gb
                                                                                       , let bind_jb = case n
-                                                                                                        [ !bind_gb
+                                                                                                        [ bind_gb
                                                                                                         , bind_bb
                                                                                                         ]
                                                                                         in case o
