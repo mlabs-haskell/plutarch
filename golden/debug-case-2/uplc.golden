@@ -41,12 +41,12 @@ in let bind_lb = <(\mArg_e -> mArg_e # mArg_e)
         , AppendString
           # ("-" :: String)
           # (
-              let bind_sb = SubtractInteger # (0 :: Integer) # bind_h
+              let bind_sb = <SubtractInteger # (0 :: Integer) # bind_h>
               in case
-                   (EqualsInteger # bind_sb # (0 :: Integer))
+                   (EqualsInteger # !bind_sb # (0 :: Integer))
                    [ !bind_lb
-                     # (QuotientInteger # bind_sb # (10 :: Integer))
-                     # (RemainderInteger # bind_sb # (10 :: Integer))
+                     # (QuotientInteger # !bind_sb # (10 :: Integer))
+                     # (RemainderInteger # !bind_sb # (10 :: Integer))
                    , bind_v
                    ]
             )

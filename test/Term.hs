@@ -18,7 +18,8 @@ goldens =
       releaseGolden EvaluateUPLC "pif a then (b c) else (d e)" "Term Case 4" case4,
       releaseGolden EvaluateUPLC "sum 0 .. 9" "Term Case 5" case5,
       releaseGolden Don'tEvaluateUPLC "parallel let" "Term Case 6" case6,
-      releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7
+      releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7,
+      releaseGolden Don'tEvaluateUPLC "constant folding under a lambda" "Term Case 8" case8
     ]
 
 -- Cases
@@ -72,3 +73,8 @@ case7 = plam1 $ \x ->
   let squareX = x #* x
       doubleSquareX = squareX #+ squareX
    in doubleSquareX #+ doubleSquareX
+
+-- Checks whether the external UPLC optimizer folds a closed builtin application.
+-- It's under a lambda, so whole-program pre-evaluation can't fold it.
+case8 :: Term (PInteger :~> PInteger)
+case8 = plam1 $ \x -> x #+ (pconstant 1 #+ pconstant 2)

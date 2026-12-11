@@ -1,7 +1,7 @@
 let bind_j = ("cat goes nya" :: Bytestring)
-in let bind_k = LengthOfByteString # bind_j
+in let bind_k = <LengthOfByteString # bind_j>
    in case
-        (EqualsInteger # bind_k # (0 :: Integer))
+        (EqualsInteger # !bind_k # (0 :: Integer))
         [ AppendString
           # ( AppendString
               # ("[" :: String)
@@ -58,7 +58,7 @@ in let bind_k = LengthOfByteString # bind_j
                       )
                   )
                   # bind_j
-                  # (SubtractInteger # bind_k # (1 :: Integer))
+                  # (SubtractInteger # !bind_k # (1 :: Integer))
                   # (0 :: Integer)
                 )
             )

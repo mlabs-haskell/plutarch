@@ -133,7 +133,7 @@ ANF Annotations:
  #35 := Inlined, required let-binds here: {}
  #36 := Inlined, required let-binds here: {}
  #37 := Inlined, required let-binds here: {}
- #38 := Let-bound strictly, required let-binds here: {}
+ #38 := Let-bound lazily, required let-binds here: {}
  #39 := Inlined, required let-binds here: {}
  #40 := Inlined, required let-binds here: {}
  #41 := Inlined, required let-binds here: {}
