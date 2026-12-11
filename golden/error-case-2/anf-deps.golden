@@ -8,4 +8,4 @@ ANF Binds:
 
 ANF Annotations:
  #0 := No dependencies
- #1 := Direct: {#0}, indirect: {}
+ #1 := Direct: {#0 (1 occurrence)}, indirect: {}

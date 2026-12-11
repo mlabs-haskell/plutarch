@@ -5,17 +5,22 @@
         case c
           [ \d e ->
               (\bind_f ->
-                case b
-                  [ AddInteger # bind_f # bind_f
-                  , AddInteger # bind_f # bind_f
-                  , AddInteger
-                    # bind_f
-                    # ( MultiplyInteger
-                        # (UnIData # (!HeadList # e))
-                        # (UnIData # (!HeadList # e))
-                      )
-                  ]
+                (\bind_g ->
+                  (\bind_h ->
+                    case b
+                      [ !bind_h
+                      , !bind_h
+                      , AddInteger
+                        # bind_g
+                        # ( (\bind_i -> MultiplyInteger # bind_i # bind_i)
+                            # (UnIData # (!HeadList # e))
+                          )
+                      ]
+                  )
+                  # <AddInteger # bind_g # bind_g>
+                )
+                # (MultiplyInteger # bind_f # bind_f)
               )
-              # (MultiplyInteger # (UnIData # d) # (UnIData # d))
+              # (UnIData # d)
           ]
     ]

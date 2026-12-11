@@ -20,7 +20,10 @@ ANF Annotations:
  #0 := No dependencies
  #1 := No dependencies
  #2 := No dependencies
- #3 := Direct: {#1, #2}, indirect: {}
- #4 := Direct: {#3}, indirect: {#1, #2}
+ #3 := Direct: {#1 (1 occurrence), #2 (1 occurrence)}, indirect: {}
+ #4 := Direct: {#3 (1 occurrence)}, indirect: {#1, #2}
  #5 := No dependencies
- #6 := Direct: {#0, #4, #5}, indirect: {#1, #2, #3}
+ #6 := Direct: { #0 (1 occurrence)
+               ,  #4 (1 occurrence)
+               ,  #5 (1 occurrence)
+               }, indirect: {#1, #2, #3}

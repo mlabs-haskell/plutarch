@@ -5,9 +5,11 @@ import Plutarch.Prelude
 import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Test.Golden
   ( Evaluation (Don'tEvaluateUPLC, EvaluateUPLC),
+    debugGolden,
     internalGolden,
     releaseGolden,
   )
+import TH.Data (PTheseData (PThatData, PTheseData, PThisData))
 import Test.Tasty (TestTree, testGroup)
 
 goldens :: TestTree
@@ -24,7 +26,8 @@ goldens =
       internalGolden Don'tEvaluateUPLC "shared force in a case arm" "Term Case 8" case8,
       internalGolden Don'tEvaluateUPLC "shared force in a nested branch" "Term Case 9" case9,
       internalGolden EvaluateUPLC "unused parameter doesn't capture generated names" "Term Case 10" case10,
-      internalGolden EvaluateUPLC "identity applied to more than one argument" "Term Case 11" case11
+      internalGolden EvaluateUPLC "identity applied to more than one argument" "Term Case 11" case11,
+      debugGolden EvaluateUPLC "Shared case handlers" "Term Case 12" case12
     ]
 
 -- Cases
@@ -121,3 +124,9 @@ case11 = identity # increment # pconstant 5
     identity = plam1 id
     increment :: Term (PInteger :~> PInteger)
     increment = plam1 (#+ pconstant 1)
+
+case12 :: Term (PTheseData PInteger PInteger :~> PInteger)
+case12 = plam1 $ \x -> pmatch x $ \case
+  PThisData _ -> BF.pheadList # pconstant [2]
+  PThatData _ -> BF.pheadList # pconstant [2]
+  PTheseData i j -> pfromData i #+ pfromData j

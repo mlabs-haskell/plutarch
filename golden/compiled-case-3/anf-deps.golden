@@ -44,95 +44,112 @@ ANF Binds:
 
 ANF Annotations:
  #0 := No dependencies
- #1 := Direct: {#0}, indirect: {}
+ #1 := Direct: {#0 (1 occurrence)}, indirect: {}
  #2 := No dependencies
  #3 := No dependencies
  #4 := No dependencies
- #5 := Direct: {#4}, indirect: {}
- #6 := Direct: {#3, #5}, indirect: {#4}
- #7 := Direct: {#2, #6}, indirect: {#3, #4, #5}
+ #5 := Direct: {#4 (1 occurrence)}, indirect: {}
+ #6 := Direct: {#3 (1 occurrence), #5 (2 occurrences)}, indirect: {#4}
+ #7 := Direct: {#2 (1 occurrence), #6 (2 occurrences)}, indirect: {#3, #4, #5}
  #8 := No dependencies
- #9 := Direct: {#8}, indirect: {}
- #10 := Direct: {#9}, indirect: {#8}
- #11 := Direct: {#4, #10}, indirect: {#8, #9}
- #12 := Direct: {#3, #11}, indirect: {#4, #8, #9, #10}
- #13 := Direct: {#2, #6, #12}, indirect: {#3, #4, #5, #8, #9, #10, #11}
- #14 := Direct: {#7, #13}, indirect: {#2, #3, #4, #5, #6, #8, #9, #10, #11, #12}
- #15 := Direct: {#14}, indirect: { #2
-                                 ,  #3
-                                 ,  #4
-                                 ,  #5
-                                 ,  #6
-                                 ,  #7
-                                 ,  #8
-                                 ,  #9
-                                 ,  #10
-                                 ,  #11
-                                 ,  #12
-                                 ,  #13
-                                 }
- #16 := Direct: {#15}, indirect: { #2
-                                 ,  #3
-                                 ,  #4
-                                 ,  #5
-                                 ,  #6
-                                 ,  #7
-                                 ,  #8
-                                 ,  #9
-                                 ,  #10
-                                 ,  #11
-                                 ,  #12
-                                 ,  #13
-                                 ,  #14
-                                 }
- #17 := Direct: {#16}, indirect: { #2
-                                 ,  #3
-                                 ,  #4
-                                 ,  #5
-                                 ,  #6
-                                 ,  #7
-                                 ,  #8
-                                 ,  #9
-                                 ,  #10
-                                 ,  #11
-                                 ,  #12
-                                 ,  #13
-                                 ,  #14
-                                 ,  #15
-                                 }
- #18 := Direct: {#1, #17}, indirect: { #0
-                                     ,  #2
-                                     ,  #3
-                                     ,  #4
-                                     ,  #5
-                                     ,  #6
-                                     ,  #7
-                                     ,  #8
-                                     ,  #9
-                                     ,  #10
-                                     ,  #11
-                                     ,  #12
-                                     ,  #13
-                                     ,  #14
-                                     ,  #15
-                                     ,  #16
-                                     }
- #19 := Direct: {#18}, indirect: { #0
-                                 ,  #1
-                                 ,  #2
-                                 ,  #3
-                                 ,  #4
-                                 ,  #5
-                                 ,  #6
-                                 ,  #7
-                                 ,  #8
-                                 ,  #9
-                                 ,  #10
-                                 ,  #11
-                                 ,  #12
-                                 ,  #13
-                                 ,  #14
-                                 ,  #15
-                                 ,  #16
-                                 ,  #17
-                                 }
+ #9 := Direct: {#8 (1 occurrence)}, indirect: {}
+ #10 := Direct: {#9 (1 occurrence)}, indirect: {#8}
+ #11 := Direct: {#4 (1 occurrence), #10 (1 occurrence)}, indirect: {#8, #9}
+ #12 := Direct: {#3 (1 occurrence), #11 (2 occurrences)}, indirect: { #4
+                                                                    ,  #8
+                                                                    ,  #9
+                                                                    ,  #10
+                                                                    }
+ #13 := Direct: { #2 (1 occurrence)
+                ,  #6 (1 occurrence)
+                ,  #12 (1 occurrence)
+                }, indirect: {#3, #4, #5, #8, #9, #10, #11}
+ #14 := Direct: {#7 (2 occurrences), #13 (1 occurrence)}, indirect: { #2
+                                                                    ,  #3
+                                                                    ,  #4
+                                                                    ,  #5
+                                                                    ,  #6
+                                                                    ,  #8
+                                                                    ,  #9
+                                                                    ,  #10
+                                                                    ,  #11
+                                                                    ,  #12
+                                                                    }
+ #15 := Direct: {#14 (1 occurrence)}, indirect: { #2
+                                                ,  #3
+                                                ,  #4
+                                                ,  #5
+                                                ,  #6
+                                                ,  #7
+                                                ,  #8
+                                                ,  #9
+                                                ,  #10
+                                                ,  #11
+                                                ,  #12
+                                                ,  #13
+                                                }
+ #16 := Direct: {#15 (1 occurrence)}, indirect: { #2
+                                                ,  #3
+                                                ,  #4
+                                                ,  #5
+                                                ,  #6
+                                                ,  #7
+                                                ,  #8
+                                                ,  #9
+                                                ,  #10
+                                                ,  #11
+                                                ,  #12
+                                                ,  #13
+                                                ,  #14
+                                                }
+ #17 := Direct: {#16 (1 occurrence)}, indirect: { #2
+                                                ,  #3
+                                                ,  #4
+                                                ,  #5
+                                                ,  #6
+                                                ,  #7
+                                                ,  #8
+                                                ,  #9
+                                                ,  #10
+                                                ,  #11
+                                                ,  #12
+                                                ,  #13
+                                                ,  #14
+                                                ,  #15
+                                                }
+ #18 := Direct: {#1 (1 occurrence), #17 (1 occurrence)}, indirect: { #0
+                                                                   ,  #2
+                                                                   ,  #3
+                                                                   ,  #4
+                                                                   ,  #5
+                                                                   ,  #6
+                                                                   ,  #7
+                                                                   ,  #8
+                                                                   ,  #9
+                                                                   ,  #10
+                                                                   ,  #11
+                                                                   ,  #12
+                                                                   ,  #13
+                                                                   ,  #14
+                                                                   ,  #15
+                                                                   ,  #16
+                                                                   }
+ #19 := Direct: {#18 (1 occurrence)}, indirect: { #0
+                                                ,  #1
+                                                ,  #2
+                                                ,  #3
+                                                ,  #4
+                                                ,  #5
+                                                ,  #6
+                                                ,  #7
+                                                ,  #8
+                                                ,  #9
+                                                ,  #10
+                                                ,  #11
+                                                ,  #12
+                                                ,  #13
+                                                ,  #14
+                                                ,  #15
+                                                ,  #16
+                                                ,  #17
+                                                }

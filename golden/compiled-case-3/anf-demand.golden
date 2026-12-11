@@ -48,16 +48,19 @@ ANF Annotations:
  #2 := Inlined, required let-binds here: {}
  #3 := Inlined, required let-binds here: {}
  #4 := Inlined, required let-binds here: {}
- #5 := Inlined, required let-binds here: {}
+ #5 := Let-bound strictly, required let-binds here: {}
  #6 := Let-bound strictly, required let-binds here: {}
- #7 := Inlined, required let-binds here: {}
+ #7 := Let-bound lazily: {#7 -> {#7}}, required let-binds here: {}
  #8 := Inlined, required let-binds here: {}
  #9 := Inlined, required let-binds here: {}
  #10 := Inlined, required let-binds here: {}
- #11 := Inlined, required let-binds here: {}
- #12 := Inlined, required let-binds here: {}
+ #11 := Let-bound strictly, required let-binds here: {}
+ #12 := Inlined, required let-binds here: {Rank 0 -> {#11}}
  #13 := Inlined, required let-binds here: {}
- #14 := Inlined, required let-binds here: {Rank 0 -> {#6}}
+ #14 := Inlined, required let-binds here: { Rank 0 -> {#5}
+                                          ,  Rank 1 -> {#6}
+                                          ,  Rank 2 -> {#7}
+                                          }
  #15 := Inlined, required let-binds here: {}
  #16 := Inlined, required let-binds here: {}
  #17 := Inlined, required let-binds here: {}

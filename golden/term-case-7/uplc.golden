@@ -1,4 +1,4 @@
-\gc ->
-  let cse_hc = (\cse_ic -> AddInteger # cse_ic # cse_ic)
-               # (MultiplyInteger # gc # gc)
-  in AddInteger # cse_hc # cse_hc
+\he ->
+  let bind_ie = let bind_je = MultiplyInteger # he # he
+                in AddInteger # bind_je # bind_je
+  in AddInteger # bind_ie # bind_ie
