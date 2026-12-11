@@ -175,8 +175,10 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
       ANFLeaf _ -> acc
       ANFForce _ r -> addVar acc r
       ANFDelay _ r -> addVar acc r
-      ANFLam _ _ body -> addVar acc body
-      ANFFix _ _ body -> addVar acc body
+      -- We also collect binders, even ones with no remaining uses, as their
+      -- names still appear in the output
+      ANFLam _ bvs body -> addVar (NEVector.foldl' (foldl' addBoundVar) acc bvs) body
+      ANFFix _ bv body -> addVar (addBoundVar acc bv) body
       ANFApply _ f xs -> addVar (NEVector.foldl' addVar acc xs) f
       ANFConstr _ _ fields -> Vector.foldl' addVar acc fields
       ANFCase _ scrut handlers -> addVar (NEVector.foldl' addVar acc handlers) scrut
@@ -185,6 +187,8 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
     addVar ess = \case
       AVar (Hash h) -> Set.insert h ess
       _ -> ess
+    addBoundVar :: Set Int -> BoundVar -> Set Int
+    addBoundVar ess (BoundVar (Hash h) _) = Set.insert h ess
     mkUnusedName :: RWS (Set Int) () Int PLC.Name
     mkUnusedName = do
       fresh <- untilM getFresh (asks . Set.notMember)

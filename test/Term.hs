@@ -22,7 +22,8 @@ goldens =
       releaseGolden Don'tEvaluateUPLC "parallel let" "Term Case 6" case6,
       releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7,
       internalGolden Don'tEvaluateUPLC "shared force in a case arm" "Term Case 8" case8,
-      internalGolden Don'tEvaluateUPLC "shared force in a nested branch" "Term Case 9" case9
+      internalGolden Don'tEvaluateUPLC "shared force in a nested branch" "Term Case 9" case9,
+      internalGolden EvaluateUPLC "unused parameter doesn't capture generated names" "Term Case 10" case10
     ]
 
 -- Cases
@@ -92,3 +93,20 @@ case9 = plam4 $ \a b c d ->
         a
         (pif b ((x #+ pconstant 1) #* (x #+ pconstant 2)) (pconstant 0))
         (pif c (x #+ pconstant 3) (pconstant 0))
+
+-- Regression test: a lambda parameter with no remaining uses (here `x4`, whose
+-- only use collapses into an error) must not capture a generated name. The
+-- expected result is 1000 + 1000 = 2000.
+case10 :: Term PInteger
+case10 = go # pconstant 5
+  where
+    go :: Term (PInteger :~> PInteger)
+    go = plam1 $ \y ->
+      let big = pconstant 1000
+          f :: Term (PInteger :~> PInteger :~> PInteger :~> PInteger :~> PInteger)
+          f = plam4 $ \x1 x2 x3 x4 ->
+            pif
+              (BF.pequalsInteger # big # y)
+              (BF.paddInteger # x1 # (BF.paddInteger # x2 # (BF.paddInteger # x3 # (BF.paddInteger # x4 # perror))))
+              big
+       in (f # y # y # y # pconstant 7) #+ big

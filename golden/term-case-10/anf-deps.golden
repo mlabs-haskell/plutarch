@@ -1,0 +1,44 @@
+ANF Hashes:
+ #0 := m5XKL3leqWoN
+ #1 := dr5yy9ULU5j
+ #2 := hcitklbZ4oj
+ #3 := rBUCw5exzuB
+ #4 := jb8uqqwP51lN
+ #5 := pSlo0Oiyqye
+ #6 := hBW8pJEgWtBN
+ #7 := cdT7DHO7S9s
+ #8 := mVcBBfoHpvvN
+ #9 := bQXBYt6WTHr
+ #10 := lje7dXq0HmDN
+ #11 := hF9c7g4Bb9pN
+ #12 := m3Si2OXcJggN
+
+ANF Binds:
+ #0 := AddInteger
+ #1 := EqualsInteger
+ #2 := 1000 :: Integer
+ #3 := Apply #1 [#2, a]
+ #4 := ERROR
+ #5 := Case #3 [#2, #4]
+ #6 := \b:0 c:0 d:0 e:0 -> #5
+ #7 := 7 :: Integer
+ #8 := Apply #6 [a, a, a, #7]
+ #9 := Apply #0 [#8, #2]
+ #10 := \a:4 -> #9
+ #11 := 5 :: Integer
+ #12 := Apply #10 [#11]
+
+ANF Annotations:
+ #0 := No dependencies
+ #1 := No dependencies
+ #2 := No dependencies
+ #3 := Direct: {#1, #2}, indirect: {}
+ #4 := No dependencies
+ #5 := Direct: {#2, #3, #4}, indirect: {#1}
+ #6 := Direct: {#5}, indirect: {#1, #2, #3, #4}
+ #7 := No dependencies
+ #8 := Direct: {#6, #7}, indirect: {#1, #2, #3, #4, #5}
+ #9 := Direct: {#0, #2, #8}, indirect: {#1, #3, #4, #5, #6, #7}
+ #10 := Direct: {#9}, indirect: {#0, #1, #2, #3, #4, #5, #6, #7, #8}
+ #11 := No dependencies
+ #12 := Direct: {#10, #11}, indirect: {#0, #1, #2, #3, #4, #5, #6, #7, #8, #9}

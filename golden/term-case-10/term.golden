@@ -1,0 +1,20 @@
+(\a ->
+  AddInteger
+  # (
+      (\b c d e ->
+        case
+          (EqualsInteger # 1000 :: Integer # a)
+          [ 1000 :: Integer
+          , AddInteger
+            # b
+            # (AddInteger # c # (AddInteger # d # (AddInteger # e # ERROR)))
+          ]
+      )
+      # a
+      # a
+      # a
+      # 7 :: Integer
+    )
+  # 1000 :: Integer
+)
+# 5 :: Integer
