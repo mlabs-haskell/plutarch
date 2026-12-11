@@ -2,10 +2,13 @@ module Term (goldens) where
 
 import Data.Kind (Type)
 import Plutarch.Prelude
+import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Test.Golden
   ( Evaluation (Don'tEvaluateUPLC, EvaluateUPLC),
+    debugGolden,
     releaseGolden,
   )
+import TH.Data (PTheseData (PThatData, PTheseData, PThisData))
 import Test.Tasty (TestTree, testGroup)
 
 goldens :: TestTree
@@ -18,7 +21,8 @@ goldens =
       releaseGolden EvaluateUPLC "pif a then (b c) else (d e)" "Term Case 4" case4,
       releaseGolden EvaluateUPLC "sum 0 .. 9" "Term Case 5" case5,
       releaseGolden Don'tEvaluateUPLC "parallel let" "Term Case 6" case6,
-      releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7
+      releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7,
+      debugGolden EvaluateUPLC "Shared case handlers" "Term Case 8" case8
     ]
 
 -- Cases
@@ -72,3 +76,9 @@ case7 = plam1 $ \x ->
   let squareX = x #* x
       doubleSquareX = squareX #+ squareX
    in doubleSquareX #+ doubleSquareX
+
+case8 :: Term (PTheseData PInteger PInteger :~> PInteger)
+case8 = plam1 $ \x -> pmatch x $ \case
+  PThisData _ -> BF.pheadList # pconstant [2]
+  PThatData _ -> BF.pheadList # pconstant [2]
+  PTheseData i j -> pfromData i #+ pfromData j

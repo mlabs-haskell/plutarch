@@ -2,7 +2,10 @@ module Compiled (goldens) where
 
 import Plutarch.Prelude
 import Plutarch.Primitive.BuiltinFun qualified as BF
-import Plutarch.Test.Golden (Evaluation (EvaluateUPLC), releaseGolden)
+import Plutarch.Test.Golden
+  ( Evaluation (EvaluateUPLC),
+    releaseGolden,
+  )
 import TH.Data (PTheseData)
 import Test.Tasty (TestTree, testGroup)
 

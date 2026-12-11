@@ -74,7 +74,7 @@ ANF Annotations:
  #14 := Let-bound lazily, required let-binds here: {}
  #15 := Inlined, required let-binds here: {}
  #16 := Inlined, required let-binds here: {}
- #17 := Inlined, required let-binds here: {}
+ #17 := Let-bound lazily, required let-binds here: {}
  #18 := Inlined, required let-binds here: {}
  #19 := Inlined, required let-binds here: {}
  #20 := Inlined, required let-binds here: {}
@@ -83,4 +83,4 @@ ANF Annotations:
  #23 := Inlined, required let-binds here: {}
  #24 := Inlined, required let-binds here: {}
  #25 := Inlined, required let-binds here: {}
- #26 := Inlined, required let-binds here: {Rank 0 -> {#14}}
+ #26 := Inlined, required let-binds here: {Rank 0 -> {#14}, Rank 1 -> {#17}}
