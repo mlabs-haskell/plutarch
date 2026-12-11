@@ -1,1 +1,15 @@
-\kb -> AddInteger # kb # (3 :: Integer)
+\a ->
+  case
+    (UnConstrData # a)
+    [ \b c ->
+        case c
+          [ \d e ->
+              let bind_j = <!HeadList>
+              in let bind_l = <!bind_j # ([2] :: [Integer])>
+                 in case b
+                      [ !bind_l
+                      , !bind_l
+                      , AddInteger # (UnIData # d) # (UnIData # (!bind_j # e))
+                      ]
+          ]
+    ]

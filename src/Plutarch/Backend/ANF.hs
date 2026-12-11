@@ -31,6 +31,7 @@ module Plutarch.Backend.ANF
   )
 where
 
+import Control.Monad (guard)
 import Control.Monad.State.Strict
   ( MonadState,
     State,
@@ -448,12 +449,12 @@ instance Pretty Analysis where
       prettyKV (r, bindings) = pretty r <> " -> " <> customSet (fmap pretty . GHC.toList $ bindings)
 
 -- | @since 2.0.0
-newtype Dependencies = Dependencies (Maybe (NESet Id, Set Id))
+newtype Dependencies = Dependencies (Maybe (NEMap Id Int, Set Id))
   deriving
     ( -- | @since 2.0.0
       Eq
     )
-    via (Maybe (NESet Id, Set Id))
+    via (Maybe (NEMap Id Int, Set Id))
 
 -- | @since 2.0.0
 instance Pretty Dependencies where
@@ -461,16 +462,21 @@ instance Pretty Dependencies where
     Nothing -> "No dependencies"
     Just (dir, indir) ->
       "Direct: "
-        <> customSet (NonEmpty.toList . fmap pretty . NESet.toList $ dir)
+        <> customSet (NonEmpty.toList . fmap prettyMultiSetEntry . NEMap.toList $ dir)
         <> ", indirect: "
         <> customSet (fmap pretty . Set.toAscList $ indir)
+    where
+      prettyMultiSetEntry :: forall (ann :: Type). (Id, Int) -> Doc ann
+      prettyMultiSetEntry (e, howMany) = case howMany of
+        1 -> pretty e <> " (1 occurrence)"
+        _ -> pretty e <> " (" <> pretty howMany <> " occurrences)"
 
 -- | @since 2.0.0
 pattern NoDeps :: Dependencies
 pattern NoDeps = Dependencies Nothing
 
 -- | @since 2.0.0
-pattern Deps :: NESet Id -> Set Id -> Dependencies
+pattern Deps :: NEMap Id Int -> Set Id -> Dependencies
 pattern Deps dir indir <- Dependencies (Just (dir, indir))
 
 {-# COMPLETE NoDeps, Deps #-}
@@ -490,8 +496,8 @@ fullPipeline (ANF hashes binds) =
       -- Check which other binds want every given bind as a direct dependency
       whereDemanded = determineDemandSites onlyDeps
       -- Since we only consider `let`-binding something that needs to be used more
-      -- than once, throw out any singleton-valued entries
-      candidates = Map.filterWithKey isCandidate whereDemanded
+      -- than once, throw out any entry which only has a single use
+      candidates = Map.mapMaybeWithKey toCandidateMaybe whereDemanded
       -- Candidates may need variables in scope to be meaningful, so identify
       -- them.
       candidateNeededVars = Map.mapWithKey (\i _ -> collectVarDeps binds i) candidates
@@ -549,23 +555,30 @@ fullPipeline (ANF hashes binds) =
       rankedBindings = Map.map (rankBindings onlyDeps) bindingsBySite
    in ANF hashes . NEVector.imap (analyze labelledCandidates rankedBindings) $ binds
   where
-    isCandidate :: Id -> NESet Id -> Bool
-    isCandidate (Id bindIx) whereNeeded =
-      let neededMoreThanOnce = NESet.size whereNeeded > 1
-       in case binds NEVector.! bindIx of
-            ANFLeaf ell -> case ell of
-              -- Small constants should never be considered candidates
-              LConstant _ c -> case c of
-                Some (ValueOf PLC.DefaultUniBool _) -> False
-                Some (ValueOf PLC.DefaultUniUnit _) -> False
-                Some (ValueOf PLC.DefaultUniInteger n) -> abs n >= 256 && neededMoreThanOnce
-                _ -> neededMoreThanOnce
-              -- Builtins should never be considered candidates
-              LBuiltin _ _ -> False
-              -- The error node should never be a candidate
-              LError _ -> False
-              _ -> neededMoreThanOnce
-            _ -> neededMoreThanOnce
+    -- Each key of `whereNeeded` is a bind using `bindIx` directly, and its value
+    -- is how many times it does so. `bindIx` is a candidate if used at least twice.
+    toCandidateMaybe :: Id -> NEMap Id Int -> Maybe (NESet Id)
+    toCandidateMaybe (Id bindIx) whereNeeded = do
+      let demandSitesNoCount = NEMap.keysSet whereNeeded
+      guard $
+        let ((_, useCount), rest) = NEMap.deleteFindMin whereNeeded
+         in not (Map.null rest) || useCount > 1
+      case binds NEVector.! bindIx of
+        ANFLeaf ell -> case ell of
+          -- Small constants should never be considered candidates
+          LConstant _ c -> case c of
+            Some (ValueOf PLC.DefaultUniBool _) -> Nothing
+            Some (ValueOf PLC.DefaultUniUnit _) -> Nothing
+            Some (ValueOf PLC.DefaultUniInteger n) -> do
+              guard (abs n >= 256)
+              pure demandSitesNoCount
+            _ -> pure demandSitesNoCount
+          -- Builtins should never be considered candidates
+          LBuiltin _ _ -> Nothing
+          -- The error node should never be a candidate
+          LError _ -> Nothing
+          _ -> pure demandSitesNoCount
+        _ -> pure demandSitesNoCount
 
 -- Helpers
 
@@ -640,7 +653,7 @@ rankBindings onlyDeps bindings = case NESet.deleteFindMin bindings of
     go acc letBinding@(Id letIx) = case onlyDeps NEVector.! letIx of
       NoDeps -> insertRanked letBinding (Rank 0) acc
       Deps dir indir ->
-        let combinedDeps = Set.union (NESet.toSet dir) indir
+        let combinedDeps = Set.union (NESet.toSet . NEMap.keysSet $ dir) indir
             r = Set.foldl' (rankUpperBound (snd acc)) (Rank 0) combinedDeps
          in insertRanked letBinding r acc
     insertRanked ::
@@ -692,34 +705,37 @@ optimizeBindSite allDeps target currSite@(Id siteIx) = case allDeps NEVector.! s
         <> show target
         <> "\nCurrent site: "
         <> show currSite
-  Deps dir _ ->
-    if NESet.member target dir
-      -- If the bind is our direct dependency, we _must_ `let`-bind here.
-      then currSite
-      else case NESet.size dir of
-        -- If we have a single direct dependency only, we are never an optimal
-        -- bind site, as we cound bind at that dependency instead.
-        1 -> optimizeBindSite allDeps target . NESet.findMin $ dir
-        -- If we have multiple direct dependencies, by our earlier analysis, we
-        -- know that at least one of these dependencies itself depends on
-        -- `target`. There are two caes:
-        --
-        -- 1. There is exactly one such dependency; or
-        -- 2. There is more than one such dependency.
-        --
-        -- The first time we encounter Case 2 is the optimal bind site. If we
-        -- see Case 1, then that dependency (or one of its dependencies) is
-        -- instead a better choice
-        _ ->
-          let suitableDeps = NESet.filter isSuitable dir
-           in case Set.size suitableDeps of
-                1 -> optimizeBindSite allDeps target . Set.findMin $ suitableDeps
-                _ -> currSite
+  Deps dir _ -> case NEMap.lookup target dir of
+    -- If the bind is our direct dependency, we _must_ `let`-bind here.
+    Just _ -> currSite
+    Nothing -> case NEMap.size dir of
+      -- If we have a single direct dependency only, we are never an optimal
+      -- bind site, as we could bind at that dependency instead.
+      1 ->
+        let (newSite, _) = NEMap.findMin dir
+         in optimizeBindSite allDeps target newSite
+      -- If we have multiple direct dependencies, by our earlier analysis, we
+      -- know that at least one of these dependencies itself depends on
+      -- `target`. There are two cases:
+      --
+      -- 1. There is exactly one such dependency; or
+      -- 2. There is more than one such dependency.
+      --
+      -- The first time we encounter Case 2 is the optimal bind site. If we see
+      -- Case 1, then that dependency, or one of its dependencies) is instead a
+      -- better choice.
+      _ ->
+        let suitableDeps = NESet.filter isSuitable . NEMap.keysSet $ dir
+         in case Set.size suitableDeps of
+              1 -> optimizeBindSite allDeps target . Set.findMin $ suitableDeps
+              _ -> currSite
   where
     isSuitable :: Id -> Bool
     isSuitable (Id candidateIx) = case allDeps NEVector.! candidateIx of
       NoDeps -> False
-      Deps dir indir -> NESet.member target dir || Set.member target indir
+      Deps dir indir ->
+        NESet.member target (NEMap.keysSet dir)
+          || Set.member target indir
 
 getAllDeps ::
   forall (ann :: Type).
@@ -782,9 +798,10 @@ getAllDeps binds = NEVector.unsafeCreate $ do
           -- We have to ensure that the sets of direct and indirect dependencies
           -- remain disjoint.
           Just (dir', indir') -> do
-            let newDir = NESet.union dir dir'
-            let newIndir = Set.difference (Set.union indir indir') (NESet.toSet newDir)
-            pure . Dependencies . Just $ (newDir, newIndir)
+            let newDir = NEMap.unionWith (+) dir dir'
+            let directDepsOnlyIds = NEMap.keysSet newDir
+            let newIndir = Set.difference (Set.union indir indir') (NESet.toSet directDepsOnlyIds)
+            pure . Dependencies $ Just (newDir, newIndir)
     refToDeps ::
       forall (m :: Type -> Type).
       (PrimMonad m) =>
@@ -803,22 +820,25 @@ getAllDeps binds = NEVector.unsafeCreate $ do
       AnId i@(Id ix) -> do
         Dependencies transitive <- getANFBindAnn <$> MVector.read mv ix
         let newTransitive = maybe Set.empty transify transitive
-        pure . Dependencies . Just $ (NESet.singleton i, newTransitive)
+        pure . Dependencies . Just $ (NEMap.singleton i 1, newTransitive)
     -- We maintain the invariant that direct and indirect dependencies of any
     -- bind are disjoint. Thus, we can just chuck everything together and not
     -- worry about it.
-    transify :: (NESet Id, Set Id) -> Set Id
-    transify (dir, indir) = Set.union (NESet.toSet dir) indir
+    transify :: (NEMap Id Int, Set Id) -> Set Id
+    transify (dir, indir) = Set.union (NESet.toSet . NEMap.keysSet $ dir) indir
 
 determineDemandSites ::
   NonEmptyVector Dependencies ->
-  Map Id (NESet Id)
-determineDemandSites = NEVector.foldl1' (Map.unionWith NESet.union) . NEVector.imap toDepMap
+  Map Id (NEMap Id Int)
+determineDemandSites =
+  NEVector.foldl1' (Map.unionWith (NEMap.unionWith (+))) . NEVector.imap toDirDepMap
   where
-    toDepMap :: Int -> Dependencies -> Map Id (NESet Id)
-    toDepMap currIdIx = \case
+    toDirDepMap :: Int -> Dependencies -> Map Id (NEMap Id Int)
+    toDirDepMap currIdIx = \case
       NoDeps -> Map.empty
-      Deps dirDeps _ -> Map.fromSet (const (NESet.singleton . Id $ currIdIx)) . NESet.toSet $ dirDeps
+      Deps dir _ -> NEMap.foldrWithKey (go currIdIx) Map.empty dir
+    go :: Int -> Id -> Int -> Map Id (NEMap Id Int) -> Map Id (NEMap Id Int)
+    go currIdIx depId depIdUseCount = Map.insert depId (NEMap.singleton (Id currIdIx) depIdUseCount)
 
 findBindSites ::
   (HasCallStack) =>

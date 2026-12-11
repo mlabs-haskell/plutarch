@@ -1,1 +1,13 @@
-\a -> AddInteger # a # (AddInteger # 1 :: Integer # 2 :: Integer)
+\a ->
+  case
+    (UnConstrData # a)
+    [ \b c ->
+        case c
+          [ \d e ->
+              case b
+                [ !HeadList # [2] :: [Integer]
+                , !HeadList # [2] :: [Integer]
+                , AddInteger # (UnIData # d) # (UnIData # (!HeadList # e))
+                ]
+          ]
+    ]
