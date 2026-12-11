@@ -468,7 +468,7 @@ instance Pretty Dependencies where
     where
       prettyMultiSetEntry :: forall (ann :: Type). (Id, Int) -> Doc ann
       prettyMultiSetEntry (e, howMany) = case howMany of
-        1 -> pretty e <> "(1 occurrence)"
+        1 -> pretty e <> " (1 occurrence)"
         _ -> pretty e <> " (" <> pretty howMany <> " occurrences)"
 
 -- | @since 2.0.0
@@ -555,6 +555,8 @@ fullPipeline (ANF hashes binds) =
       rankedBindings = Map.map (rankBindings onlyDeps) bindingsBySite
    in ANF hashes . NEVector.imap (analyze labelledCandidates rankedBindings) $ binds
   where
+    -- Each key of `whereNeeded` is a bind using `bindIx` directly, and its value
+    -- is how many times it does so. `bindIx` is a candidate if used at least twice.
     toCandidateMaybe :: Id -> NEMap Id Int -> Maybe (NESet Id)
     toCandidateMaybe (Id bindIx) whereNeeded = do
       let demandSitesNoCount = NEMap.keysSet whereNeeded
@@ -701,36 +703,6 @@ optimizeBindSite allDeps target currSite@(Id siteIx) = case allDeps NEVector.! s
       Deps dir indir ->
         NESet.member target (NEMap.keysSet dir)
           || Set.member target indir
-
-{-
-  if NESet.member target dir
-    -- If the bind is our direct dependency, we _must_ `let`-bind here.
-    then currSite
-    else case NESet.size dir of
-      -- If we have a single direct dependency only, we are never an optimal
-      -- bind site, as we cound bind at that dependency instead.
-      1 -> optimizeBindSite allDeps target . NESet.findMin $ dir
-      -- If we have multiple direct dependencies, by our earlier analysis, we
-      -- know that at least one of these dependencies itself depends on
-      -- `target`. There are two caes:
-      --
-      -- 1. There is exactly one such dependency; or
-      -- 2. There is more than one such dependency.
-      --
-      -- The first time we encounter Case 2 is the optimal bind site. If we
-      -- see Case 1, then that dependency (or one of its dependencies) is
-      -- instead a better choice
-      _ ->
-        let suitableDeps = NESet.filter isSuitable dir
-         in case Set.size suitableDeps of
-              1 -> optimizeBindSite allDeps target . Set.findMin $ suitableDeps
-              _ -> currSite
-where
-  isSuitable :: Id -> Bool
-  isSuitable (Id candidateIx) = case allDeps NEVector.! candidateIx of
-    NoDeps -> False
-    Deps dir indir -> NESet.member target dir || Set.member target indir
-  -}
 
 getAllDeps ::
   forall (ann :: Type).

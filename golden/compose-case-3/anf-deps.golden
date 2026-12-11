@@ -19,8 +19,8 @@ ANF Binds:
 ANF Annotations:
  #0 := No dependencies
  #1 := No dependencies
- #2 := Direct: {#0(1 occurrence), #1(1 occurrence)}, indirect: {}
- #3 := Direct: {#2(1 occurrence)}, indirect: {#0, #1}
+ #2 := Direct: {#0 (1 occurrence), #1 (1 occurrence)}, indirect: {}
+ #3 := Direct: {#2 (1 occurrence)}, indirect: {#0, #1}
  #4 := Direct: {#3 (3 occurrences)}, indirect: {#0, #1, #2}
- #5 := Direct: {#4(1 occurrence)}, indirect: {#0, #1, #2, #3}
- #6 := Direct: {#5(1 occurrence)}, indirect: {#0, #1, #2, #3, #4}
+ #5 := Direct: {#4 (1 occurrence)}, indirect: {#0, #1, #2, #3}
+ #6 := Direct: {#5 (1 occurrence)}, indirect: {#0, #1, #2, #3, #4}
