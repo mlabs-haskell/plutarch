@@ -282,7 +282,7 @@ ANF Annotations:
  #61 := Inlined, required let-binds here: {}
  #62 := Inlined, required let-binds here: {}
  #63 := Inlined, required let-binds here: {}
- #64 := Let-bound lazily, required let-binds here: {}
+ #64 := Let-bound strictly, required let-binds here: {}
  #65 := Inlined, required let-binds here: {}
  #66 := Let-bound lazily, required let-binds here: {}
  #67 := Inlined, required let-binds here: {}

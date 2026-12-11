@@ -41,7 +41,6 @@ tags.mtime
 /obj/
 Build
 INSTALL
-Makefile
 Makefile.in
 Vagrantfile
 aclocal.m4

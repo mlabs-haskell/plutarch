@@ -594,9 +594,42 @@ labelBind ::
   BindingType
 labelBind allBinds idealBindSites bind _ = case fromJust (Map.lookup bind idealBindSites) of
   Id bindSiteIx -> case allBinds NEVector.! bindSiteIx of
-    -- If our bind site is a `case`, we must bind lazy
-    ANFCase {} -> Lazily
+    -- If our bind site is a `case`, we can only bind strictly if the bind is an
+    -- error-free constexpr (EFC).
+    ANFCase {} -> case bind of
+      Id bindIx -> if isEFC (allBinds NEVector.! bindIx) then Strictly else Lazily
+    -- If our bind site is not a `case`, we can always bind strictly
     _ -> Strictly
+
+-- Determines whether a bind is an error-free constexpr (EFC): a bind whose
+-- evaluation can never fail or loop.
+--
+-- This is deliberately very simple, non-recursive and conservative, and makes
+-- no assumptions that could affect correctness: we only accept values, as
+-- evaluating a value just produces it, regardless of what it contains.
+--
+isEFC :: forall (ann :: Type). ANFBind ann -> Bool
+isEFC = \case
+  ANFLeaf ell -> case ell of
+    LConstant {} -> True
+    LBuiltin {} -> True
+    -- Precompiled code may do arbitrary work
+    LCompiled {} -> False
+    LError {} -> False
+  -- Forcing runs the delayed computation
+  ANFForce {} -> False
+  -- A delay's body only runs when forced
+  ANFDelay {} -> True
+  -- A lambda's body only runs when applied
+  ANFLam {} -> True
+  -- Computing a fixpoint runs its body
+  ANFFix {} -> False
+  -- Applications, constructors and cases are computations
+  ANFApply {} -> False
+  ANFConstr {} -> False
+  ANFCase {} -> False
+  -- A composition compiles to a lambda, whose body only runs when applied
+  ANFCompose {} -> True
 
 rankBindings ::
   NonEmptyVector Dependencies ->
@@ -873,10 +906,11 @@ collectVarDeps binds (Id i) = case binds NEVector.! i of
       AnId j -> collectVarDeps binds j
     combine :: Set Hash -> Ref -> Set Hash
     combine acc = Set.union acc . refToVars
-    bvToHash :: BoundVar -> Hash
-    bvToHash (BoundVar h _) = h
     bvsToHashes :: NonEmptyVector (Maybe BoundVar) -> Set Hash
     bvsToHashes = NEVector.foldl' (\acc -> maybe acc (\bv -> Set.insert (bvToHash bv) acc)) Set.empty
+
+bvToHash :: BoundVar -> Hash
+bvToHash (BoundVar h _) = h
 
 bvWithMultiplicity ::
   forall (a :: Type) (m :: Type -> Type).

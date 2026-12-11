@@ -1,8 +1,8 @@
 (\mArg_j -> mArg_j # mArg_j)
 # (\a b ->
-    let bind_n = <("}" :: String)>
+    let bind_n = ("}" :: String)
     in case b
-         [ AppendString # ("PSOPNil {\n" :: String) # !bind_n
+         [ AppendString # ("PSOPNil {\n" :: String) # bind_n
          , \c d ->
              AppendString
              # ("PSOPCons {\n" :: String)
@@ -14,12 +14,12 @@
                         # bind_q
                         # ( AppendString
                             # (
-                                let bind_eb = <("0" :: String)>
+                                let bind_eb = ("0" :: String)
                                 in let bind_ub = <(\mArg_i -> mArg_i # mArg_i)
                                                   # (\e f g ->
                                                       let bind_qb = <(\h ->
                                                                        case h
-                                                                         [ !bind_eb
+                                                                         [ bind_eb
                                                                          , ("1" :: String)
                                                                          , ("2" :: String)
                                                                          , ("3" :: String)
@@ -71,7 +71,7 @@
                                                   # c
                                                   # (10 :: Integer)
                                                 )
-                                            , !bind_eb
+                                            , bind_eb
                                             ]
                                         , AppendString
                                           # ("-" :: String)
@@ -93,7 +93,7 @@
                                                          # !bind_bc
                                                          # (10 :: Integer)
                                                        )
-                                                   , !bind_eb
+                                                   , bind_eb
                                                    ]
                                             )
                                         ]
@@ -106,7 +106,7 @@
                             # bind_q
                             # (AppendString # (a # a # d) # bind_jc)
                           )
-                        # !bind_n
+                        # bind_n
                       )
                )
          ]

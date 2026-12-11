@@ -22,7 +22,8 @@ goldens =
       releaseGolden EvaluateUPLC "sum 0 .. 9" "Term Case 5" case5,
       releaseGolden Don'tEvaluateUPLC "parallel let" "Term Case 6" case6,
       releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7,
-      debugGolden EvaluateUPLC "Shared case handlers" "Term Case 8" case8
+      debugGolden EvaluateUPLC "Shared case handlers" "Term Case 8" case8,
+      releaseGolden Don'tEvaluateUPLC "constant folding under a lambda" "Term Case 9" case9
     ]
 
 -- Cases
@@ -82,3 +83,8 @@ case8 = plam1 $ \x -> pmatch x $ \case
   PThisData _ -> BF.pheadList # pconstant [2]
   PThatData _ -> BF.pheadList # pconstant [2]
   PTheseData i j -> pfromData i #+ pfromData j
+
+-- Checks whether the external UPLC optimizer folds a closed builtin application.
+-- It's under a lambda, so whole-program pre-evaluation can't fold it.
+case9 :: Term (PInteger :~> PInteger)
+case9 = plam1 $ \x -> x #+ (pconstant 1 #+ pconstant 2)

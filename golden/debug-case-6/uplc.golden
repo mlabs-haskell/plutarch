@@ -114,32 +114,32 @@
                                 # (
                                     ( (\mArg_j -> mArg_j # mArg_j)
                                       # (\p q r s ->
-                                          let bind_dd = <\t ->
-                                                           case t
-                                                             [ bind_gb
-                                                             , bind_hb
-                                                             , bind_ib
-                                                             , bind_jb
-                                                             , bind_kb
-                                                             , bind_lb
-                                                             , bind_mb
-                                                             , bind_nb
-                                                             , bind_ob
-                                                             , bind_pb
-                                                             , ("A" :: String)
-                                                             , ("B" :: String)
-                                                             , ("C" :: String)
-                                                             , ("D" :: String)
-                                                             , ("E" :: String)
-                                                             , ("F" :: String)
-                                                             ]>
+                                          let bind_dd = \t ->
+                                                          case t
+                                                            [ bind_gb
+                                                            , bind_hb
+                                                            , bind_ib
+                                                            , bind_jb
+                                                            , bind_kb
+                                                            , bind_lb
+                                                            , bind_mb
+                                                            , bind_nb
+                                                            , bind_ob
+                                                            , bind_pb
+                                                            , ("A" :: String)
+                                                            , ("B" :: String)
+                                                            , ("C" :: String)
+                                                            , ("D" :: String)
+                                                            , ("E" :: String)
+                                                            , ("F" :: String)
+                                                            ]
                                               bind_fd = <IndexByteString
                                                          # q
                                                          # s>
                                           in let bind_md = <AppendString
                                                             # ( AppendString
                                                                 # ("0x" :: String)
-                                                                # ( !bind_dd
+                                                                # ( bind_dd
                                                                     # (
                                                                         QuotientInteger
                                                                         # !bind_fd
@@ -147,7 +147,7 @@
                                                                       )
                                                                   )
                                                               )
-                                                            # ( !bind_dd
+                                                            # ( bind_dd
                                                                 # (
                                                                     RemainderInteger
                                                                     # !bind_fd
