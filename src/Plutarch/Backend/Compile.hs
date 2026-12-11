@@ -540,19 +540,21 @@ compileBind bindIx = \case
     -- Check if `f` is the identity
     applyingToId <- isTheIdentity f
     xsCode <- traverse checkCache xs
-    -- If `f` is the identity, we already know for certain that there's only one
-    -- argument. Thus, we can just compile that instead.
-    if applyingToId
-      then pure . NEVector.head $ xsCode
-      else do
-        fCode <- checkCache f
-        let xsLen = NEVector.length xsCode
-        if xsLen <= 2
-          -- More efficient to compile a chain of `app`.
-          then pure . uplcApply fCode $ xsCode
-          -- More efficient to 'pack' `xs` into a `constr`, then `case` on it
-          -- immediately with `f` as the sole handler
-          else pure . uplcPackedApply fCode $ xsCode
+    -- Applying the identity to an argument just gives that argument. As
+    -- applications are uncurried, there may be further arguments, which we
+    -- then apply to it.
+    (fCode, args) <-
+      if applyingToId
+        then pure (NEVector.head xsCode, NEVector.fromVector (NEVector.tail xsCode))
+        else (,Just xsCode) <$> checkCache f
+    pure $ case args of
+      Nothing -> fCode
+      Just args'
+        -- More efficient to compile a chain of `app`.
+        | NEVector.length args' <= 2 -> uplcApply fCode args'
+        -- More efficient to 'pack' the arguments into a `constr`, then `case`
+        -- on it immediately with the function as the sole handler
+        | otherwise -> uplcPackedApply fCode args'
   ANFLam _ bvs body -> do
     bodyCode <- checkCache body
     asBvNames <- NEVector.mapM bvToName bvs

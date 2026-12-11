@@ -1,0 +1,11 @@
+<Apply
+  <\a -> a>@iOyZofoEVXk
+  [
+    <\b -> 
+      <Apply
+        <AddInteger>@m5XKL3leqWoN [b, <1 :: Integer>@vyRIuwDii3A]
+      >@kYhABZ6eYVbN
+    >@zxEynBHlFbA, 
+    <5 :: Integer>@hF9c7g4Bb9pN
+  ]
+>@xO49kdHzTKCN

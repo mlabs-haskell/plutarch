@@ -23,7 +23,8 @@ goldens =
       releaseGolden Don'tEvaluateUPLC "serial let" "Term Case 7" case7,
       internalGolden Don'tEvaluateUPLC "shared force in a case arm" "Term Case 8" case8,
       internalGolden Don'tEvaluateUPLC "shared force in a nested branch" "Term Case 9" case9,
-      internalGolden EvaluateUPLC "unused parameter doesn't capture generated names" "Term Case 10" case10
+      internalGolden EvaluateUPLC "unused parameter doesn't capture generated names" "Term Case 10" case10,
+      internalGolden EvaluateUPLC "identity applied to more than one argument" "Term Case 11" case11
     ]
 
 -- Cases
@@ -110,3 +111,13 @@ case10 = go # pconstant 5
               (BF.paddInteger # x1 # (BF.paddInteger # x2 # (BF.paddInteger # x3 # (BF.paddInteger # x4 # perror))))
               big
        in (f # y # y # y # pconstant 7) #+ big
+
+-- Regression test: applying the identity to more than one argument must not
+-- drop the extra arguments. The expected result is 5 + 1 = 6.
+case11 :: Term PInteger
+case11 = identity # increment # pconstant 5
+  where
+    identity :: Term ((PInteger :~> PInteger) :~> PInteger :~> PInteger)
+    identity = plam1 id
+    increment :: Term (PInteger :~> PInteger)
+    increment = plam1 (#+ pconstant 1)
