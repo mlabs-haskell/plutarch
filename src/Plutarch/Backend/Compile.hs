@@ -27,6 +27,7 @@ import Control.Monad.State.Strict
   )
 import Data.Foldable (foldl', foldrM)
 import Data.Kind (Type)
+import Data.Map.NonEmpty qualified as NEMap
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromJust)
@@ -53,7 +54,7 @@ import Plutarch.Backend.ANF
         ANFLeaf
       ),
     Analysis (Analysis),
-    BindingStatus (ShouldBind, Shouldn'tBind),
+    BindingStatus (ShouldBindLazily, ShouldBindStrictly, Shouldn'tBind),
     BoundVar (BoundVar),
     Id (Id),
     Leaf
@@ -390,17 +391,14 @@ nameBind allBinds mustEval bindIx bind = do
   case bindingStatus of
     -- No additional names needed, as we will be inlining this bind anyway.
     Shouldn'tBind -> pure (mkName "bind" fresh, Map.empty, bind)
-    ShouldBind bindingType ->
-      if Map.null bindingType
-        -- The binding is strict, so no extra names
-        -- needed.
-        then pure (mkName "bind" fresh, Map.empty, bind)
-        -- The binding is lazy, so we may need additional names: one for each
-        -- node where its forced value may be shared.
-        else do
-          let sites = Map.fromSet (const ()) . shareSites . Map.keys $ bindingType
-          extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) sites
-          pure (mkName "bind" fresh, extraNames, bind)
+    -- The binding is strict, so no extra names needed.
+    ShouldBindStrictly -> pure (mkName "bind" fresh, Map.empty, bind)
+    -- The binding is lazy, so we may need additional names: one for each node
+    -- where its forced value may be shared.
+    ShouldBindLazily bindMap -> do
+      let sites = Map.fromSet (const ()) . shareSites . Map.keys . NEMap.toMap $ bindMap
+      extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) sites
+      pure (mkName "bind" fresh, extraNames, bind)
   where
     -- Starting from the arms, find the outermost nodes that always evaluate the
     -- bind, descending into the operands of nodes that don't. We track visited
@@ -415,10 +413,6 @@ nameBind allBinds mustEval bindIx bind = do
       where
         visited' :: Set Id
         visited' = Set.insert node visited
-
--- A lazy bind's map is never empty, so an empty one means a strict bind.
-toBindingType :: Map Id (NESet Id) -> BindingType
-toBindingType m = if Map.null m then Strictly else Lazily
 
 compile ::
   forall (m :: Type -> Type).
@@ -457,13 +451,15 @@ compile = do
       let (Analysis status _) = getANFBindAnn $ binds NEVector.! ix
        in case status of
             Shouldn'tBind -> error "Let-binding requested for an ANF bind that should be inlined"
-            ShouldBind bindMap -> (i, toBindingType bindMap)
+            ShouldBindStrictly -> (i, Strictly)
+            ShouldBindLazily _ -> (i, Lazily)
     cacheCode :: BindingStatus -> Id -> UPLCTerm -> CompileState -> CompileState
     cacheCode shouldBind i code (CompileState cache whatToLet) =
       let cache' = Map.insert i code cache
        in CompileState cache' $ case shouldBind of
             Shouldn'tBind -> whatToLet
-            ShouldBind bindMap -> Map.insert i (toBindingType bindMap) whatToLet
+            ShouldBindStrictly -> Map.insert i Strictly whatToLet
+            ShouldBindLazily _ -> Map.insert i Lazily whatToLet
     doLetBind :: NESet (Id, BindingType) -> UPLCTerm -> m UPLCTerm
     doLetBind seqBinds acc = do
       withCode <- traverse (\(i, ty) -> (,,) <$> getBindName i <*> getCode i <*> pure ty) . NESet.toList $ seqBinds

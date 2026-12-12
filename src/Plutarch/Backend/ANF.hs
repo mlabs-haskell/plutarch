@@ -404,15 +404,15 @@ instance Pretty Rank where
   {-# INLINEABLE pretty #-}
   pretty = viaShow
 
--- | Describes whether a given ANF bind will be `let`-bound later or not.
--- Additionally, if it should be bound, specifies a \'binding map\':
---
--- * If this is empty, the binding is strict
--- * Otherwise, it is lazy, with the map entries specifying the 'arm's where the
---   lazy bindings are used, together with the binds in each arm that use them
+-- | Describes whether a given ANF bind will be `let`-bound later or not, and if
+-- so, whether strictly or lazily. A lazy binding carries a \'binding map\' from
+-- the 'arm's where it is used to the binds in each arm that use it.
 --
 -- @since 2.0.0
-data BindingStatus = ShouldBind (Map Id (NESet Id)) | Shouldn'tBind
+data BindingStatus
+  = ShouldBindStrictly
+  | ShouldBindLazily (NEMap Id (NESet Id))
+  | Shouldn'tBind
   deriving stock
     ( -- | @since 2.0.0
       Show,
@@ -423,10 +423,9 @@ data BindingStatus = ShouldBind (Map Id (NESet Id)) | Shouldn'tBind
 -- | @since 2.0.0
 instance Pretty BindingStatus where
   pretty = \case
-    ShouldBind bindMap ->
-      if Map.null bindMap
-        then "Let-bound strictly"
-        else "Let-bound lazily: " <> customSet (fmap prettyKV . Map.toList $ bindMap)
+    ShouldBindStrictly -> "Let-bound strictly"
+    ShouldBindLazily bindMap ->
+      "Let-bound lazily: " <> customSet (fmap prettyKV . Map.toList . NEMap.toMap $ bindMap)
     Shouldn'tBind -> "Inlined"
     where
       prettyKV :: forall (ann :: Type). (Id, NESet Id) -> Doc ann
@@ -606,19 +605,23 @@ labelBind ::
   Map Id Id ->
   Id ->
   NESet Id ->
-  Map Id (NESet Id)
+  BindingStatus
 labelBind allBinds allDeps idealBindSites = \bind@(Id bindIx) users ->
   let Id siteIx = fromJust (Map.lookup bind idealBindSites)
    in if isEFC (allBinds NEVector.! bindIx) || Set.member bind (mustEval Vector.! siteIx)
         -- is the target bind an EFC, or does computing the bind site always
         -- compute it? -> bind strictly
-        then Map.empty
-        -- otherwise we bind lazily, and return a map from arms where the target
-        -- bind is used to the binds within the arm that use the target bind
-        else Map.fromList $ do
-          AnId arm <- children (allBinds NEVector.! siteIx)
-          Just uses <- [NESet.nonEmptySet (armUses bind users arm)]
-          pure (arm, uses)
+        then ShouldBindStrictly
+        -- otherwise we bind lazily, and return a non-empty map from arms where
+        -- the target bind is used to the binds within the arm that use the
+        -- target bind.
+        else maybe (error $ "labelBind: no arm of bind site " <> show siteIx <> " uses bind " <> show bindIx) ShouldBindLazily
+          . NEMap.nonEmptyMap
+          . Map.fromList
+          $ do
+            AnId arm <- children (allBinds NEVector.! siteIx)
+            Just uses <- [NESet.nonEmptySet (armUses bind users arm)]
+            pure (arm, uses)
   where
     mustEval :: Vector (Set Id)
     mustEval = mustEvaluate allBinds
@@ -784,7 +787,7 @@ toBindingsBySite = Map.foldrWithKey go Map.empty
 
 -- Construct the final analysis.
 analyze ::
-  Map Id (Map Id (NESet Id)) ->
+  Map Id BindingStatus ->
   Map Id (NEMap Rank (NESet Id)) ->
   Int ->
   ANFBind Dependencies ->
@@ -795,7 +798,7 @@ analyze candidatesByType rankedBindings bindIx bind =
     Just toLetBind -> Analysis status (NEMap.toMap toLetBind) <$ bind
   where
     status :: BindingStatus
-    status = maybe Shouldn'tBind ShouldBind . Map.lookup (Id bindIx) $ candidatesByType
+    status = Map.findWithDefault Shouldn'tBind (Id bindIx) candidatesByType
 
 optimizeBindSite :: (HasCallStack) => NonEmptyVector Dependencies -> Id -> Id -> Id
 optimizeBindSite allDeps target currSite@(Id siteIx) = case allDeps NEVector.! siteIx of
