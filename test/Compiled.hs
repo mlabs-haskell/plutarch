@@ -23,7 +23,7 @@ goldens =
       debugGolden
         EvaluateUPLC
         "Non-affine lazy let-binding"
-        "Compiled case 3"
+        "Compiled Case 3"
         case3,
       internalGolden
         EvaluateUPLC
