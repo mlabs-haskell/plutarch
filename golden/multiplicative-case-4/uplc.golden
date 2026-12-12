@@ -1,20 +1,14 @@
-\nm om ->
-  let mArg_pm = \qm rm ->
+\km lm ->
+  let mArg_mm = \nm om ->
                   case
-                    (EqualsInteger # nm # (1 :: Integer))
-                    [ let bind_sm = <(\cse_tm ->
-                                       MultiplyInteger # cse_tm # cse_tm
-                                     )
-                                     # ( qm
-                                         # qm
-                                         # ( QuotientInteger
-                                             # rm
-                                             # (2 :: Integer)
-                                           )
-                                       )>
-                      in case
-                           (RemainderInteger # rm # (2 :: Integer))
-                           [!bind_sm, MultiplyInteger # !bind_sm # om]
-                    , om
+                    (EqualsInteger # km # (1 :: Integer))
+                    [ let bind_pm = nm
+                                    # nm
+                                    # (QuotientInteger # om # (2 :: Integer))
+                      in let bind_qm = MultiplyInteger # bind_pm # bind_pm
+                         in case
+                              (RemainderInteger # om # (2 :: Integer))
+                              [bind_qm, MultiplyInteger # bind_qm # lm]
+                    , lm
                     ]
-  in mArg_pm # mArg_pm # nm
+  in mArg_mm # mArg_mm # km

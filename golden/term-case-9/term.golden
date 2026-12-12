@@ -1,1 +1,10 @@
-\a -> AddInteger # a # (AddInteger # 1 :: Integer # 2 :: Integer)
+\a b c d ->
+  case a
+    [ case c [0 :: Integer, AddInteger # (UnIData # d) # 3 :: Integer]
+    , case b
+        [ 0 :: Integer
+        , MultiplyInteger
+          # (AddInteger # (UnIData # d) # 1 :: Integer)
+          # (AddInteger # (UnIData # d) # 2 :: Integer)
+        ]
+    ]

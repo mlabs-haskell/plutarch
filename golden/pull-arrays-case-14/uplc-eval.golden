@@ -1,10 +1,10 @@
 \a ->
   a
   # (
-      (\cse_b ->
+      (\bind_b ->
         case
-          (LessThanEqualsInteger # cse_b # (3 :: Integer))
-          [(3 :: Integer), cse_b]
+          (LessThanEqualsInteger # bind_b # (3 :: Integer))
+          [(3 :: Integer), bind_b]
       )
       # (
           case

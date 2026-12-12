@@ -170,3 +170,5 @@ testing
 .direnv
 .pre-commit-config.yaml
 /sources/
+/.claude/
+*.diff

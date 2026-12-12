@@ -1,5 +1,5 @@
 let bind_t = <!HeadList>
-in let bind_w = \a -> UnIData # (!bind_t # a)
+in let bind_y = \a -> UnIData # (!bind_t # a)
    in case
         ( ConstrData
           # (2 :: Integer)
@@ -10,8 +10,8 @@ in let bind_w = \a -> UnIData # (!bind_t # a)
                  # (bind_i # (IData # (2 :: Integer)) # ([] :: [Data]))
             )
         )
-        [ bind_w
-        , bind_w
+        [ bind_y
+        , bind_y
         , \c ->
             case c
               [\d e -> AddInteger # (UnIData # d) # (UnIData # (!bind_t # e))]

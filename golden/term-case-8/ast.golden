@@ -1,43 +1,39 @@
-<\a -> 
+<\a b c -> 
   <case
-    <Apply<UnConstrData>@pOsZYZKxq5BN [a]>@j4CVW2aijXhN 
+    a 
     [
-      <\b c -> 
-        <case
-          c 
-          [
-            <\d e -> 
-              <case
-                b 
-                [
-                  <Apply
-                    <force <HeadList>@p1kM2QYq7MdN>@z4s5d3lE5at
-                    [<[2] :: [Integer]>@rEDAoGQhgQBN]
-                  >@pXWXMfirWbt, 
-                  <Apply
-                    <force <HeadList>@p1kM2QYq7MdN>@z4s5d3lE5at
-                    [<[2] :: [Integer]>@rEDAoGQhgQBN]
-                  >@pXWXMfirWbt, 
-                  <Apply
-                    <AddInteger>@m5XKL3leqWoN
-                    [
-                      <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
-                      <Apply
-                        <UnIData>@odtykDZ33Rd
-                        [
-                          <Apply
-                            <force <HeadList>@p1kM2QYq7MdN>@z4s5d3lE5at [e]
-                          >@tu4cFRybrCw
-                        ]
-                      >@tW0TmArgyab
-                    ]
-                  >@ldonnvohLs
-                ]
-              >@y3fzBqPQy9A
-            >@eQoP66vkCdhN
-          ]
-        >@r06QXrkDZzgN
-      >@zE8lytTXzyhN
+      <case
+        b 
+        [
+          <Apply
+            <AddInteger>@m5XKL3leqWoN
+            [
+              <Apply<UnIData>@odtykDZ33Rd [c]>@qz1xkBjEhTi, 
+              <3 :: Integer>@fBzj0GfC2ns
+            ]
+          >@aEAsaFDiWjEN, 
+          <0 :: Integer>@mqE7eqJLvgvN
+        ]
+      >@qJnQYmrum1r, 
+      <Apply
+        <MultiplyInteger>@vjMEhbkCp9cN
+        [
+          <Apply
+            <AddInteger>@m5XKL3leqWoN
+            [
+              <Apply<UnIData>@odtykDZ33Rd [c]>@qz1xkBjEhTi, 
+              <1 :: Integer>@vyRIuwDii3A
+            ]
+          >@tuE03akBdioN, 
+          <Apply
+            <AddInteger>@m5XKL3leqWoN
+            [
+              <Apply<UnIData>@odtykDZ33Rd [c]>@qz1xkBjEhTi, 
+              <2 :: Integer>@qjJx7b4Msxl
+            ]
+          >@ymjv4vJLXleN
+        ]
+      >@ehM3D7TqeOs
     ]
-  >@sStASTaSahcN
->@xJVK1XPpucq
+  >@oqfXyARBK0v
+>@mL6ZE2GQRjeN

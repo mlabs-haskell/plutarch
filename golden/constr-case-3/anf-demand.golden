@@ -70,7 +70,9 @@ ANF Annotations:
  #12 := Inlined, required let-binds here: {}
  #13 := Inlined, required let-binds here: {}
  #14 := Inlined, required let-binds here: {}
- #15 := Let-bound lazily, required let-binds here: {}
+ #15 := Let-bound lazily: { #15 -> {#15}
+                          ,  #20 -> {#18}
+                          }, required let-binds here: {}
  #16 := Inlined, required let-binds here: {}
  #17 := Inlined, required let-binds here: {}
  #18 := Inlined, required let-binds here: {}

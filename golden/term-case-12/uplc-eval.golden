@@ -9,11 +9,11 @@
                   case b
                     [ !bind_g
                     , !bind_g
-                    , AddInteger # (UnIData # d) # (UnIData # (!bind_f # e))
+                    , AddInteger # (UnIData # d) # (UnIData # (bind_f # e))
                     ]
                 )
-                # <!bind_f # ([2] :: [Integer])>
+                # <bind_f # ([2] :: [Integer])>
               )
-              # <!HeadList>
+              # !HeadList
           ]
     ]

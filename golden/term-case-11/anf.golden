@@ -1,0 +1,17 @@
+ANF Hashes:
+ #0 := iOyZofoEVXk
+ #1 := m5XKL3leqWoN
+ #2 := vyRIuwDii3A
+ #3 := kYhABZ6eYVbN
+ #4 := zxEynBHlFbA
+ #5 := hF9c7g4Bb9pN
+ #6 := xO49kdHzTKCN
+
+ANF Binds:
+ #0 := \a:1 -> a
+ #1 := AddInteger
+ #2 := 1 :: Integer
+ #3 := Apply #1 [b, #2]
+ #4 := \b:1 -> #3
+ #5 := 5 :: Integer
+ #6 := Apply #0 [#4, #5]

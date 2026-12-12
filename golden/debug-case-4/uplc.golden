@@ -1,7 +1,7 @@
 let bind_j = ("cat goes nya" :: Bytestring)
-in let bind_k = <LengthOfByteString # bind_j>
+in let bind_k = LengthOfByteString # bind_j
    in case
-        (EqualsInteger # !bind_k # (0 :: Integer))
+        (EqualsInteger # bind_k # (0 :: Integer))
         [ AppendString
           # ( AppendString
               # ("[" :: String)
@@ -27,38 +27,38 @@ in let bind_k = <LengthOfByteString # bind_j>
                                           , ("E" :: String)
                                           , ("F" :: String)
                                           ]
-                            bind_lb = <IndexByteString # b # d>
-                        in let bind_tb = <AppendString
-                                          # ( AppendString
-                                              # ("0x" :: String)
-                                              # ( bind_ib
-                                                  # ( QuotientInteger
-                                                      # !bind_lb
-                                                      # (16 :: Integer)
-                                                    )
-                                                )
-                                            )
-                                          # ( bind_ib
-                                              # ( RemainderInteger
-                                                  # !bind_lb
-                                                  # (16 :: Integer)
-                                                )
-                                            )>
+                            bind_lb = IndexByteString # b # d
+                        in let bind_tb = AppendString
+                                         # ( AppendString
+                                             # ("0x" :: String)
+                                             # ( bind_ib
+                                                 # ( QuotientInteger
+                                                     # bind_lb
+                                                     # (16 :: Integer)
+                                                   )
+                                               )
+                                           )
+                                         # ( bind_ib
+                                             # ( RemainderInteger
+                                                 # bind_lb
+                                                 # (16 :: Integer)
+                                               )
+                                           )
                            in case
                                 (EqualsInteger # c # d)
                                 [ AppendString
-                                  # (AppendString # !bind_tb # (", " :: String))
+                                  # (AppendString # bind_tb # (", " :: String))
                                   # ( (a # a)
                                       # b
                                       # c
                                       # (AddInteger # d # (1 :: Integer))
                                     )
-                                , !bind_tb
+                                , bind_tb
                                 ]
                       )
                   )
                   # bind_j
-                  # (SubtractInteger # !bind_k # (1 :: Integer))
+                  # (SubtractInteger # bind_k # (1 :: Integer))
                   # (0 :: Integer)
                 )
             )

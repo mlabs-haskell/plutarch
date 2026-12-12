@@ -1,0 +1,92 @@
+<\a -> 
+  <case
+    <Apply<UnConstrData>@pOsZYZKxq5BN [a]>@j4CVW2aijXhN 
+    [
+      <\b c -> 
+        <case
+          c 
+          [
+            <\d e -> 
+              <case
+                b 
+                [
+                  <Apply
+                    <AddInteger>@m5XKL3leqWoN
+                    [
+                      <Apply
+                        <MultiplyInteger>@vjMEhbkCp9cN
+                        [
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz
+                        ]
+                      >@mAJ6vHZXz5C, 
+                      <Apply
+                        <MultiplyInteger>@vjMEhbkCp9cN
+                        [
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz
+                        ]
+                      >@mAJ6vHZXz5C
+                    ]
+                  >@umVY32BKSGqN, 
+                  <Apply
+                    <AddInteger>@m5XKL3leqWoN
+                    [
+                      <Apply
+                        <MultiplyInteger>@vjMEhbkCp9cN
+                        [
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz
+                        ]
+                      >@mAJ6vHZXz5C, 
+                      <Apply
+                        <MultiplyInteger>@vjMEhbkCp9cN
+                        [
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz
+                        ]
+                      >@mAJ6vHZXz5C
+                    ]
+                  >@umVY32BKSGqN, 
+                  <Apply
+                    <AddInteger>@m5XKL3leqWoN
+                    [
+                      <Apply
+                        <MultiplyInteger>@vjMEhbkCp9cN
+                        [
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
+                          <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz
+                        ]
+                      >@mAJ6vHZXz5C, 
+                      <Apply
+                        <MultiplyInteger>@vjMEhbkCp9cN
+                        [
+                          <Apply
+                            <UnIData>@odtykDZ33Rd
+                            [
+                              <Apply
+                                <force <HeadList>@p1kM2QYq7MdN>@z4s5d3lE5at [e]
+                              >@tu4cFRybrCw
+                            ]
+                          >@tW0TmArgyab, 
+                          <Apply
+                            <UnIData>@odtykDZ33Rd
+                            [
+                              <Apply
+                                <force <HeadList>@p1kM2QYq7MdN>@z4s5d3lE5at [e]
+                              >@tu4cFRybrCw
+                            ]
+                          >@tW0TmArgyab
+                        ]
+                      >@bvyy0mmDgtfN
+                    ]
+                  >@bw1wBzfLuSiN
+                ]
+              >@mwSGy4bjGZdN
+            >@jEcd5HVbXLl
+          ]
+        >@s7R5qEAprUhN
+      >@ogbIwshLyWcN
+    ]
+  >@lrMAjhevtjkN
+>@zIgTJdr0BtA
