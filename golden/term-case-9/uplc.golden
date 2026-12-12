@@ -1,0 +1,12 @@
+\a b c d ->
+  let bind_i = <UnIData # d>
+  in case a
+       [ case c [(0 :: Integer), AddInteger # !bind_i # (3 :: Integer)]
+       , case b
+           [ (0 :: Integer)
+           , let bind_k = !bind_i
+             in MultiplyInteger
+                # (AddInteger # bind_k # (1 :: Integer))
+                # (AddInteger # bind_k # (2 :: Integer))
+           ]
+       ]

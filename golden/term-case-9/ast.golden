@@ -1,0 +1,45 @@
+<\a b c d -> 
+  <case
+    a 
+    [
+      <case
+        c 
+        [
+          <0 :: Integer>@mqE7eqJLvgvN, 
+          <Apply
+            <AddInteger>@m5XKL3leqWoN
+            [
+              <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
+              <3 :: Integer>@fBzj0GfC2ns
+            ]
+          >@hreS2GtTjAu
+        ]
+      >@a5tk9QrAGvB, 
+      <case
+        b 
+        [
+          <0 :: Integer>@mqE7eqJLvgvN, 
+          <Apply
+            <MultiplyInteger>@vjMEhbkCp9cN
+            [
+              <Apply
+                <AddInteger>@m5XKL3leqWoN
+                [
+                  <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
+                  <1 :: Integer>@vyRIuwDii3A
+                ]
+              >@tnQMGxcEk8cN, 
+              <Apply
+                <AddInteger>@m5XKL3leqWoN
+                [
+                  <Apply<UnIData>@odtykDZ33Rd [d]>@dDMnmhR1Evz, 
+                  <2 :: Integer>@qjJx7b4Msxl
+                ]
+              >@wTqkmYHqCJAN
+            ]
+          >@gbzHnjqi2Y
+        ]
+      >@ni7KO46Dbzy
+    ]
+  >@kUWZDa2fX4A
+>@dnhDTWfwCy

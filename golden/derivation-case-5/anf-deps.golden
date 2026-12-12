@@ -17,4 +17,8 @@ ANF Annotations:
  #1 := No dependencies
  #2 := No dependencies
  #3 := No dependencies
- #4 := Direct: {#0, #1, #2, #3}, indirect: {}
+ #4 := Direct: { #0 (1 occurrence)
+               ,  #1 (1 occurrence)
+               ,  #2 (1 occurrence)
+               ,  #3 (1 occurrence)
+               }, indirect: {}

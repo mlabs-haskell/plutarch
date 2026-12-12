@@ -27,6 +27,7 @@ import Control.Monad.State.Strict
   )
 import Data.Foldable (foldl', foldrM)
 import Data.Kind (Type)
+import Data.Map.NonEmpty qualified as NEMap
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromJust)
@@ -53,7 +54,7 @@ import Plutarch.Backend.ANF
         ANFLeaf
       ),
     Analysis (Analysis),
-    BindingStatus (ShouldBind, Shouldn'tBind),
+    BindingStatus (ShouldBindLazily, ShouldBindStrictly, Shouldn'tBind),
     BoundVar (BoundVar),
     Id (Id),
     Leaf
@@ -64,15 +65,21 @@ import Plutarch.Backend.ANF
       ),
     Rank,
     Ref (AVar, AnId),
+    children,
     getANFBindAnn,
+    mustEvaluate,
   )
 import Plutarch.Backend.AST
   ( Hash (Hash),
   )
 import Plutarch.Backend.UPLC
-  ( UPLCTerm,
+  ( BindingType (Lazily, Strictly),
+    UPLCTerm,
+    collectUniques,
+    countForcedVar,
     optimizeUplc,
     rewriteUniques,
+    substituteForcedVar,
     substituteVarFor,
     uplcApply,
     uplcApply1,
@@ -136,12 +143,21 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
       -- name for all of them. It's cheaper to do this speculatively than scan
       -- for unused function parameters.
       (unusedParamName, lastFresh'', _) = runRWS mkUnusedName usedNames lastFresh'
-      -- Name every bind, avoiding any names of existing variables.
-      namedBinds = fst . evalRWS (NEVector.mapM nameBind rewrittenBinds) usedNames $ lastFresh''
+      -- Name every bind, avoiding any existing variable names.
+      --
+      -- This is complicated by the possibility that we might need to `force`
+      -- lazy binds in non-affine `case` arms. Thus, we _also_ need a unique
+      -- name for each of these, in addition to the name we'd give to the bind
+      -- being so `let`-bound. Thus, any given `Id` is given at least one name,
+      -- but it might be given several.
+      namedBinds = fst . evalRWS (NEVector.imapM (nameBind rewrittenBinds (mustEvaluate rewrittenBinds)) rewrittenBinds) usedNames $ lastFresh''
+      -- For each arm, the lazy binds it forces only once, together with the
+      -- names of their forced values.
+      armForces = NEVector.foldl' collectArmForces Map.empty namedBinds
       -- Set up our compilation environment with everything we just put
       -- together.
-      compileEnv = CompileEnv namedBinds fixpointNameMap compositionNameMap unusedParamName mIdentity
-      compileState = CompileState Map.empty Set.empty
+      compileEnv = CompileEnv namedBinds fixpointNameMap compositionNameMap unusedParamName mIdentity armForces
+      compileState = CompileState Map.empty Map.empty
       -- Compile all binds
       compiled = runCompileM compile compileEnv compileState
    in if
@@ -160,8 +176,10 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
       ANFLeaf _ -> acc
       ANFForce _ r -> addVar acc r
       ANFDelay _ r -> addVar acc r
-      ANFLam _ _ body -> addVar acc body
-      ANFFix _ _ body -> addVar acc body
+      -- We also collect binders, even ones with no remaining uses, as their
+      -- names still appear in the output
+      ANFLam _ bvs body -> addVar (NEVector.foldl' (foldl' addBoundVar) acc bvs) body
+      ANFFix _ bv body -> addVar (addBoundVar acc bv) body
       ANFApply _ f xs -> addVar (NEVector.foldl' addVar acc xs) f
       ANFConstr _ _ fields -> Vector.foldl' addVar acc fields
       ANFCase _ scrut handlers -> addVar (NEVector.foldl' addVar acc handlers) scrut
@@ -170,14 +188,21 @@ toUPLCTerm runExternalOpts (ANF _ binds) =
     addVar ess = \case
       AVar (Hash h) -> Set.insert h ess
       _ -> ess
+    addBoundVar :: Set Int -> BoundVar -> Set Int
+    addBoundVar ess (BoundVar (Hash h) _) = Set.insert h ess
     mkUnusedName :: RWS (Set Int) () Int PLC.Name
     mkUnusedName = do
       fresh <- untilM getFresh (asks . Set.notMember)
       pure . mkName "unused" $ fresh
-    nameBind :: ANFBind Analysis -> RWS (Set Int) () Int (PLC.Name, ANFBind Analysis)
-    nameBind bind = do
-      fresh <- untilM getFresh (asks . Set.notMember)
-      pure (mkName "bind" fresh, bind)
+    -- Collects, for each arm, the lazy binds it should force once on entry: for
+    -- a bind `x` given a forced-value name `x'` in some arm, adds `(x, x')` to
+    -- that arm's list.
+    collectArmForces ::
+      Map Id [(PLC.Name, PLC.Name)] ->
+      (PLC.Name, Map Id PLC.Name, ANFBind Analysis) ->
+      Map Id [(PLC.Name, PLC.Name)]
+    collectArmForces acc (x, extraNames, _) =
+      Map.foldrWithKey (\arm x' -> Map.insertWith (<>) arm [(x, x')]) acc extraNames
     isAffine :: Bool
     isAffine = NEVector.all ((\(Analysis shouldBind _) -> shouldBind == Shouldn'tBind) . getANFBindAnn) binds
     preEval :: (HasCallStack) => UPLCTerm -> UPLCTerm
@@ -214,7 +239,9 @@ fixPrecompiled binds usedNames =
       ANFLeaf (LCompiled ann code) -> do
         currentUsed <- get
         let (code', used') = rewriteUniques code currentUsed
-        put used'
+        -- Register every unique in the code, not just the rewritten ones, so
+        -- that names we generate later can't clash with any of them
+        put (Set.union used' (collectUniques code'))
         pure (ix, ANFLeaf (LCompiled ann code'))
       _ ->
         error $
@@ -286,7 +313,8 @@ mkCompositionName acc i = do
 -- A read-only environment for compilation.
 data CompileEnv = CompileEnv
   { -- All ANF binds, with demand analysis, together with their unique names
-    ceBinds :: NonEmptyVector (PLC.Name, ANFBind Analysis),
+    -- and the names for forcing them once per arm (see `nameBind`)
+    ceBinds :: NonEmptyVector (PLC.Name, Map Id PLC.Name, ANFBind Analysis),
     -- Unique names for each fixpoint we have to compile
     ceFPNameMap :: Map Int PLC.Name,
     -- A unique name for each composition we have to compile
@@ -294,14 +322,17 @@ data CompileEnv = CompileEnv
     -- A unique name for unused function parameters
     ceUnusedParamName :: PLC.Name,
     -- Whether the identify functions occurs, and if so, where
-    ceTheIdentity :: Maybe Id
+    ceTheIdentity :: Maybe Id,
+    -- For each arm, pairs `(x, x')` of lazy binds to force once on entry, as
+    -- `let x' = force x in ...`, instead of at every use
+    ceArmForces :: Map Id [(PLC.Name, PLC.Name)]
   }
 
 data CompileState = CompileState
   { -- All previously-compiled binds, by id
     csCache :: Map Id UPLCTerm,
     -- Binds that should be `let`-bound that we've compiled so far
-    csToLetBind :: Set Id
+    csToLetBind :: Map Id BindingType
   }
 
 newtype CompileM (a :: Type) = CompileM (RWS CompileEnv () CompileState a)
@@ -336,37 +367,105 @@ untilM act cond = do
 mkName :: Text -> Int -> PLC.Name
 mkName t = PLC.Name t . PLC.Unique
 
+-- Gives a bind a fresh name. If it's bound lazily, also gives a fresh name to
+-- each node where its forced value may be shared: for each arm using the bind,
+-- the outermost nodes within the arm that always evaluate it. For example, in
+-- an arm `if c then f x + g x else 0`, that's the `then` branch.
+--
+-- We only pick nodes that always evaluate the bind, as forcing it on entry to a
+-- node would otherwise evaluate it on paths that never need it. Whether sharing
+-- actually pays off is decided later, by `shareForce`.
+nameBind ::
+  NonEmptyVector (ANFBind Analysis) ->
+  Vector.Vector (Set Id) ->
+  Int ->
+  ANFBind Analysis ->
+  RWS (Set Int) () Int (PLC.Name, Map Id PLC.Name, ANFBind Analysis)
+nameBind allBinds mustEval bindIx bind = do
+  -- Find a name for the bind itself
+  fresh <- untilM getFresh (asks . Set.notMember)
+  -- Check whether the bind needs to be `let`-bound at some point in the future.
+  -- If it does, determine whether we need any extra names for `force`-ing lazy
+  -- binds in a branch.
+  let Analysis bindingStatus _ = getANFBindAnn bind
+  case bindingStatus of
+    -- No additional names needed, as we will be inlining this bind anyway.
+    Shouldn'tBind -> pure (mkName "bind" fresh, Map.empty, bind)
+    -- The binding is strict, so no extra names needed.
+    ShouldBindStrictly -> pure (mkName "bind" fresh, Map.empty, bind)
+    -- The binding is lazy, so we may need additional names: one for each node
+    -- where its forced value may be shared.
+    ShouldBindLazily bindMap -> do
+      let sites = Map.fromSet (const ()) . shareSites . Map.keys . NEMap.toMap $ bindMap
+      extraNames <- traverse (\_ -> mkName "bind" <$> untilM getFresh (asks . Set.notMember)) sites
+      pure (mkName "bind" fresh, extraNames, bind)
+  where
+    -- Starting from the arms, find the outermost nodes that always evaluate the
+    -- bind, descending into the operands of nodes that don't. We track visited
+    -- nodes, as the binds form a DAG.
+    shareSites :: [Id] -> Set Id
+    shareSites = snd . foldl' go (Set.empty, Set.empty)
+    go :: (Set Id, Set Id) -> Id -> (Set Id, Set Id)
+    go (visited, acc) node@(Id ix)
+      | Set.member node visited || node == Id bindIx = (visited, acc)
+      | Set.member (Id bindIx) (mustEval Vector.! ix) = (visited', Set.insert node acc)
+      | otherwise = foldl' go (visited', acc) [i | AnId i <- children (allBinds NEVector.! ix)]
+      where
+        visited' :: Set Id
+        visited' = Set.insert node visited
+
 compile ::
   forall (m :: Type -> Type).
-  (MonadState CompileState m, MonadReader CompileEnv m) =>
+  (MonadState CompileState m, MonadReader CompileEnv m, HasCallStack) =>
   m UPLCTerm
 compile = do
-  binds <- asks (NEVector.map snd . ceBinds)
+  binds <- asks (NEVector.map (\(_, _, b) -> b) . ceBinds)
   NEVector.imapM_ compileWithCache binds
   let topBindIx = NEVector.length binds - 1
-  -- This cannot 'miss', as we have compiled every bind, and the top bind is
-  -- always the last bind.
+  -- This cannot 'miss' as we have compiled every bind, and the top bind is
+  -- always the last bind
   fromJust <$> gets (Map.lookup (Id topBindIx) . csCache)
   where
     compileWithCache :: Int -> ANFBind Analysis -> m ()
     compileWithCache bindIx bind = do
       compiledCode <- compileBind bindIx bind
       let (Analysis shouldBind whatToBind) = getANFBindAnn bind
-      withLetBinds <- foldrM doLetBind compiledCode . Map.toAscList $ whatToBind
+      let toBindAsList = Map.toAscList whatToBind
+      withStrictness <- traverse addBindStrictness toBindAsList
+      withLetBinds <- foldrM doLetBind compiledCode withStrictness
       let ourId = Id bindIx
-      modify (cacheCode shouldBind ourId withLetBinds)
+      armForces <- asks (Map.findWithDefault [] ourId . ceArmForces)
+      let withSharedForces = foldr shareForce withLetBinds armForces
+      modify (cacheCode shouldBind ourId withSharedForces)
+    shareForce :: (UPLC.Name, UPLC.Name) -> UPLCTerm -> UPLCTerm
+    shareForce (x, x') code
+      | countForcedVar x code >= 2 =
+          uplcLet x' (uplcForce (uplcVar x)) Strictly (substituteForcedVar x x' code)
+      | otherwise = code
+    addBindStrictness :: (Rank, NESet Id) -> m (NESet (Id, BindingType))
+    addBindStrictness (_, seqBinds) = do
+      binds <- asks (NEVector.map (\(_, _, b) -> b) . ceBinds)
+      pure . NESet.map (addBindingType binds) $ seqBinds
+    addBindingType :: NonEmptyVector (ANFBind Analysis) -> Id -> (Id, BindingType)
+    addBindingType binds i@(Id ix) =
+      let (Analysis status _) = getANFBindAnn $ binds NEVector.! ix
+       in case status of
+            Shouldn'tBind -> error "Let-binding requested for an ANF bind that should be inlined"
+            ShouldBindStrictly -> (i, Strictly)
+            ShouldBindLazily _ -> (i, Lazily)
     cacheCode :: BindingStatus -> Id -> UPLCTerm -> CompileState -> CompileState
     cacheCode shouldBind i code (CompileState cache whatToLet) =
       let cache' = Map.insert i code cache
        in CompileState cache' $ case shouldBind of
-            ShouldBind -> Set.insert i whatToLet
             Shouldn'tBind -> whatToLet
-    doLetBind :: (Rank, NESet Id) -> UPLCTerm -> m UPLCTerm
-    doLetBind (_, seqBinds) acc = do
-      withCode <- traverse (\i -> (,) <$> getBindName i <*> getCode i) . NESet.toList $ seqBinds
+            ShouldBindStrictly -> Map.insert i Strictly whatToLet
+            ShouldBindLazily _ -> Map.insert i Lazily whatToLet
+    doLetBind :: NESet (Id, BindingType) -> UPLCTerm -> m UPLCTerm
+    doLetBind seqBinds acc = do
+      withCode <- traverse (\(i, ty) -> (,,) <$> getBindName i <*> getCode i <*> pure ty) . NESet.toList $ seqBinds
       pure $
         if NESet.size seqBinds < parallelBindThreshold
-          then foldr (uncurry uplcLet) acc withCode
+          then foldr (uncurry3 uplcLet) acc withCode
           else uplcLetP (NEVector.fromNonEmpty withCode) acc
     -- Set on the basis that `n` sequential binds require `n` lambdas and `n`
     -- applications, while `n` parallel binds require 1 case, 1 constr and `n`
@@ -377,7 +476,7 @@ compile = do
     getCode :: Id -> m UPLCTerm
     getCode i = gets (fromJust . Map.lookup i . csCache)
     getBindName :: Id -> m UPLC.Name
-    getBindName (Id i) = asks (\ce -> fst $ ceBinds ce NEVector.! i)
+    getBindName (Id i) = asks ((\(n, _, _) -> n) . (NEVector.! i) . ceBinds)
 
 compileBind ::
   forall (m :: Type -> Type).
@@ -437,19 +536,21 @@ compileBind bindIx = \case
     -- Check if `f` is the identity
     applyingToId <- isTheIdentity f
     xsCode <- traverse checkCache xs
-    -- If `f` is the identity, we already know for certain that there's only one
-    -- argument. Thus, we can just compile that instead.
-    if applyingToId
-      then pure . NEVector.head $ xsCode
-      else do
-        fCode <- checkCache f
-        let xsLen = NEVector.length xsCode
-        if xsLen <= 2
-          -- More efficient to compile a chain of `app`.
-          then pure . uplcApply fCode $ xsCode
-          -- More efficient to 'pack' `xs` into a `constr`, then `case` on it
-          -- immediately with `f` as the sole handler
-          else pure . uplcPackedApply fCode $ xsCode
+    -- Applying the identity to an argument just gives that argument. As
+    -- applications are uncurried, there may be further arguments, which we
+    -- then apply to it.
+    (fCode, args) <-
+      if applyingToId
+        then pure (NEVector.head xsCode, NEVector.fromVector (NEVector.tail xsCode))
+        else (,Just xsCode) <$> checkCache f
+    pure $ case args of
+      Nothing -> fCode
+      Just args'
+        -- More efficient to compile a chain of `app`.
+        | NEVector.length args' <= 2 -> uplcApply fCode args'
+        -- More efficient to 'pack' the arguments into a `constr`, then `case`
+        -- on it immediately with the function as the sole handler
+        | otherwise -> uplcPackedApply fCode args'
   ANFLam _ bvs body -> do
     bodyCode <- checkCache body
     asBvNames <- NEVector.mapM bvToName bvs
@@ -471,30 +572,41 @@ compileBind bindIx = \case
     let compBody = foldl' (\acc i -> uplcApply1 (componentCodes NEVector.! i) acc) asCompArg reverseIxes
     pure . uplcLam1 compArgName $ compBody
   where
+    checkCache :: Ref -> m UPLCTerm
+    checkCache = \case
+      -- Variables always inline, so we don't need to check anything.
+      AVar (Hash h) -> pure . uplcVar . mkName "arg" $ h
+      -- If this identifier is meant to be `let`-bound later, we have to refer
+      -- to it by name, possibly with `force` if the binding is lazy. Otherwise,
+      -- we just inline its code.
+      AnId i@(Id ix) -> do
+        shouldBind <- gets (Map.lookup i . csToLetBind)
+        case shouldBind of
+          -- Inline the code. This cannot 'miss' due to the compilation order
+          -- proceeding from dependencies to dependents.
+          Nothing -> gets (fromJust . Map.lookup i . csCache)
+          -- Get our assigned name, then check what kind of binding this needs.
+          Just bindType -> do
+            assignedName <- asks ((\(n, _, _) -> n) . (NEVector.! ix) . ceBinds)
+            case bindType of
+              -- Strict binds just need to have their assigned name wrapped in a
+              -- variable.
+              Strictly -> pure . uplcVar $ assignedName
+              -- Lazy binds need `force`ing.
+              Lazily -> pure . uplcForce . uplcVar $ assignedName
     selfToName :: BoundVar -> PLC.Name
     selfToName (BoundVar (Hash h) _) = mkName "arg" h
+    isTheIdentity :: Ref -> m Bool
+    isTheIdentity = \case
+      AnId i -> asks ((== Just i) . ceTheIdentity)
+      _ -> pure False
     bvToName :: Maybe BoundVar -> m PLC.Name
     bvToName = \case
       -- Unused argument, use reserved name
       Nothing -> asks ceUnusedParamName
       Just (BoundVar (Hash h) _) -> pure . mkName "arg" $ h
-    checkCache :: Ref -> m UPLCTerm
-    checkCache = \case
-      -- Variables always inline, so we don't need to check anything for them.
-      AVar (Hash h) -> pure . uplcVar . mkName "arg" $ h
-      -- If this identifier is meant to be let-bound later, we have to refer to
-      -- it by name. Otherwise, we just retrieve its code and inline it.
-      AnId i@(Id ix) -> do
-        shouldBind <- gets (Set.member i . csToLetBind)
-        if shouldBind
-          -- Get its assigned name, wrap it in a variable.
-          then do
-            assignedName <- asks (\ce -> fst $ ceBinds ce NEVector.! ix)
-            pure . uplcVar $ assignedName
-          -- Inline its code. This cannot 'miss' due to the compilation order
-          -- proceeding from dependencies to dependents.
-          else gets (fromJust . Map.lookup i . csCache)
-    isTheIdentity :: Ref -> m Bool
-    isTheIdentity = \case
-      AnId i -> asks ((== Just i) . ceTheIdentity)
-      _ -> pure False
+
+uncurry3 ::
+  forall (a :: Type) (b :: Type) (c :: Type) (d :: Type).
+  (a -> b -> c -> d) -> (a, b, c) -> d
+uncurry3 f (x, y, z) = f x y z

@@ -1,0 +1,22 @@
+<Apply
+  <\a -> 
+    <Apply
+      <AddInteger>@m5XKL3leqWoN
+      [
+        <Apply
+          <\b c d e -> 
+            <case
+              <Apply
+                <EqualsInteger>@dr5yy9ULU5j [<1000 :: Integer>@hcitklbZ4oj, a]
+              >@rBUCw5exzuB 
+              [<1000 :: Integer>@hcitklbZ4oj, <ERROR>@jb8uqqwP51lN]
+            >@pSlo0Oiyqye
+          >@hBW8pJEgWtBN
+          [a, a, a, <7 :: Integer>@cdT7DHO7S9s]
+        >@mVcBBfoHpvvN, 
+        <1000 :: Integer>@hcitklbZ4oj
+      ]
+    >@bQXBYt6WTHr
+  >@lje7dXq0HmDN
+  [<5 :: Integer>@hF9c7g4Bb9pN]
+>@m3Si2OXcJggN

@@ -28,9 +28,12 @@ module Plutarch.Backend.ANF
     getANFBindAnn,
     analyzeDeps,
     fullPipeline,
+    mustEvaluate,
+    children,
   )
 where
 
+import Control.Monad (guard)
 import Control.Monad.State.Strict
   ( MonadState,
     State,
@@ -401,10 +404,15 @@ instance Pretty Rank where
   {-# INLINEABLE pretty #-}
   pretty = viaShow
 
--- | Describes whether a given ANF bind will be `let`-bound later or not.
+-- | Describes whether a given ANF bind will be `let`-bound later or not, and if
+-- so, whether strictly or lazily. A lazy binding carries a \'binding map\' from
+-- the 'arm's where it is used to the binds in each arm that use it.
 --
 -- @since 2.0.0
-data BindingStatus = ShouldBind | Shouldn'tBind
+data BindingStatus
+  = ShouldBindStrictly
+  | ShouldBindLazily (NEMap Id (NESet Id))
+  | Shouldn'tBind
   deriving stock
     ( -- | @since 2.0.0
       Show,
@@ -415,8 +423,16 @@ data BindingStatus = ShouldBind | Shouldn'tBind
 -- | @since 2.0.0
 instance Pretty BindingStatus where
   pretty = \case
-    ShouldBind -> "Let-bound"
+    ShouldBindStrictly -> "Let-bound strictly"
+    ShouldBindLazily bindMap ->
+      "Let-bound lazily: " <> customSet (fmap prettyKV . Map.toList . NEMap.toMap $ bindMap)
     Shouldn'tBind -> "Inlined"
+    where
+      prettyKV :: forall (ann :: Type). (Id, NESet Id) -> Doc ann
+      prettyKV (specialLoc, occurrences) =
+        pretty specialLoc
+          <> " -> "
+          <> customSet (fmap pretty . GHC.toList $ occurrences)
 
 -- | Annotation for ANF binds with two pieces of information:
 --
@@ -444,12 +460,12 @@ instance Pretty Analysis where
       prettyKV (r, bindings) = pretty r <> " -> " <> customSet (fmap pretty . GHC.toList $ bindings)
 
 -- | @since 2.0.0
-newtype Dependencies = Dependencies (Maybe (NESet Id, Set Id))
+newtype Dependencies = Dependencies (Maybe (NEMap Id Int, Set Id))
   deriving
     ( -- | @since 2.0.0
       Eq
     )
-    via (Maybe (NESet Id, Set Id))
+    via (Maybe (NEMap Id Int, Set Id))
 
 -- | @since 2.0.0
 instance Pretty Dependencies where
@@ -457,16 +473,21 @@ instance Pretty Dependencies where
     Nothing -> "No dependencies"
     Just (dir, indir) ->
       "Direct: "
-        <> customSet (NonEmpty.toList . fmap pretty . NESet.toList $ dir)
+        <> customSet (NonEmpty.toList . fmap prettyMultiSetEntry . NEMap.toList $ dir)
         <> ", indirect: "
         <> customSet (fmap pretty . Set.toAscList $ indir)
+    where
+      prettyMultiSetEntry :: forall (ann :: Type). (Id, Int) -> Doc ann
+      prettyMultiSetEntry (e, howMany) = case howMany of
+        1 -> pretty e <> " (1 occurrence)"
+        _ -> pretty e <> " (" <> pretty howMany <> " occurrences)"
 
 -- | @since 2.0.0
 pattern NoDeps :: Dependencies
 pattern NoDeps = Dependencies Nothing
 
 -- | @since 2.0.0
-pattern Deps :: NESet Id -> Set Id -> Dependencies
+pattern Deps :: NEMap Id Int -> Set Id -> Dependencies
 pattern Deps dir indir <- Dependencies (Just (dir, indir))
 
 {-# COMPLETE NoDeps, Deps #-}
@@ -486,8 +507,8 @@ fullPipeline (ANF hashes binds) =
       -- Check which other binds want every given bind as a direct dependency
       whereDemanded = determineDemandSites onlyDeps
       -- Since we only consider `let`-binding something that needs to be used more
-      -- than once, throw out any singleton-valued entries
-      candidates = Map.filterWithKey isCandidate whereDemanded
+      -- than once, throw out any entry which only has a single use
+      candidates = Map.mapMaybeWithKey toCandidateMaybe whereDemanded
       -- Candidates may need variables in scope to be meaningful, so identify
       -- them.
       candidateNeededVars = Map.mapWithKey (\i _ -> collectVarDeps binds i) candidates
@@ -533,35 +554,188 @@ fullPipeline (ANF hashes binds) =
       -- `let`-bindings as close to their use sites as possible. For this, we
       -- need to know all dependencies, not just direct ones, for every bind.
       idealBindSites = Map.mapWithKey (optimizeBindSite onlyDeps) bindSites
+      -- Once we know our ideal bind sites, we can determine whether any given
+      -- bind should be strictly, or lazily, bound.
+      labelledCandidates = Map.mapWithKey (labelBind binds onlyDeps idealBindSites) candidates
       -- Reorganize our information to be keyed by _site_, rather than what is
       -- being bound. One site may be the place for multiple bindings.
       bindingsBySite = toBindingsBySite idealBindSites
       -- If we have multiple bindings at the same site, these may in turn depend
       -- on each other. To ensure that this doesn't break at codegen time, we
-      -- need to rank such bindings, so that we can ensure any bindings that
-      -- depend on future bindings are bound first
+      -- need to rank such bindings to ensure we bind dependencies first.
       rankedBindings = Map.map (rankBindings onlyDeps) bindingsBySite
-   in ANF hashes . NEVector.imap (analyze (Map.keysSet candidates) rankedBindings) $ binds
+   in ANF hashes . NEVector.imap (analyze labelledCandidates rankedBindings) $ binds
   where
-    isCandidate :: Id -> NESet Id -> Bool
-    isCandidate (Id bindIx) whereNeeded =
-      let neededMoreThanOnce = NESet.size whereNeeded > 1
-       in case binds NEVector.! bindIx of
-            ANFLeaf ell -> case ell of
-              -- Small constants should never be considered candidates
-              LConstant _ c -> case c of
-                Some (ValueOf PLC.DefaultUniBool _) -> False
-                Some (ValueOf PLC.DefaultUniUnit _) -> False
-                Some (ValueOf PLC.DefaultUniInteger n) -> abs n >= 256 && neededMoreThanOnce
-                _ -> neededMoreThanOnce
-              -- Builtins should never be considered candidates
-              LBuiltin _ _ -> False
-              -- The error node should never be a candidate
-              LError _ -> False
-              _ -> neededMoreThanOnce
-            _ -> neededMoreThanOnce
+    -- Each key of `whereNeeded` is a bind using `bindIx` directly, and its value
+    -- is how many times it does so. `bindIx` is a candidate if used at least twice.
+    toCandidateMaybe :: Id -> NEMap Id Int -> Maybe (NESet Id)
+    toCandidateMaybe (Id bindIx) whereNeeded = do
+      let demandSitesNoCount = NEMap.keysSet whereNeeded
+      guard $
+        let ((_, useCount), rest) = NEMap.deleteFindMin whereNeeded
+         in not (Map.null rest) || useCount > 1
+      case binds NEVector.! bindIx of
+        ANFLeaf ell -> case ell of
+          -- Small constants should never be considered candidates
+          LConstant _ c -> case c of
+            Some (ValueOf PLC.DefaultUniBool _) -> Nothing
+            Some (ValueOf PLC.DefaultUniUnit _) -> Nothing
+            Some (ValueOf PLC.DefaultUniInteger n) -> do
+              guard (abs n >= 256)
+              pure demandSitesNoCount
+            _ -> pure demandSitesNoCount
+          -- Builtins should never be considered candidates
+          LBuiltin _ _ -> Nothing
+          -- The error node should never be a candidate
+          LError _ -> Nothing
+          _ -> pure demandSitesNoCount
+        _ -> pure demandSitesNoCount
 
 -- Helpers
+
+-- To avoid issues such as
+-- https://github.com/mlabs-haskell/plutarch/issues/102, we bind strictly only if
+-- the bind is an error-free constexpr (see `isEFC`), or is certainly evaluated
+-- whenever its bind site is. Otherwise, we bind lazily, recording which operands
+-- of the bind site use the bind, and where.
+labelBind ::
+  forall (ann :: Type).
+  NonEmptyVector (ANFBind ann) ->
+  NonEmptyVector Dependencies ->
+  Map Id Id ->
+  Id ->
+  NESet Id ->
+  BindingStatus
+labelBind allBinds allDeps idealBindSites = \bind@(Id bindIx) users ->
+  let Id siteIx = fromJust (Map.lookup bind idealBindSites)
+   in if isEFC (allBinds NEVector.! bindIx) || Set.member bind (mustEval Vector.! siteIx)
+        -- is the target bind an EFC, or does computing the bind site always
+        -- compute it? -> bind strictly
+        then ShouldBindStrictly
+        -- otherwise we bind lazily, and return a non-empty map from arms where
+        -- the target bind is used to the binds within the arm that use the
+        -- target bind.
+        else maybe (error $ "labelBind: no arm of bind site " <> show siteIx <> " uses bind " <> show bindIx) ShouldBindLazily
+          . NEMap.nonEmptyMap
+          . Map.fromList
+          $ do
+            AnId arm <- children (allBinds NEVector.! siteIx)
+            Just uses <- [NESet.nonEmptySet (armUses bind users arm)]
+            pure (arm, uses)
+  where
+    mustEval :: Vector (Set Id)
+    mustEval = mustEvaluate allBinds
+    -- The binds under `arm` (inclusive) that use `bind` directly. If the arm is
+    -- the bind itself, it counts as its own use site.
+    armUses :: Id -> NESet Id -> Id -> Set Id
+    armUses bind users arm@(Id armIx)
+      | arm == bind = Set.singleton arm
+      | otherwise = case allDeps NEVector.! armIx of
+          NoDeps -> Set.empty
+          Deps dir indir ->
+            Set.intersection (NESet.toSet users) . Set.insert arm $ Set.union (NESet.toSet (NEMap.keysSet dir)) indir
+
+-- | The direct operands of an ANF bind.
+--
+-- @since 2.0.0
+children ::
+  forall (ann :: Type).
+  ANFBind ann ->
+  [Ref]
+children = \case
+  ANFLeaf _ -> []
+  ANFForce _ r -> [r]
+  ANFDelay _ r -> [r]
+  ANFLam _ _ body -> [body]
+  ANFFix _ _ body -> [body]
+  ANFApply _ f xs -> f : NEVector.toList xs
+  ANFConstr _ _ fields -> Vector.toList fields
+  ANFCase _ scrut handlers -> scrut : NEVector.toList handlers
+  ANFCompose _ components -> NEVector.toList components
+
+-- | @mustEvaluate binds ! i@ holds the binds that are always computed when bind
+-- @i@ is computed, including @i@ itself. E.g. computing @f a b@ computes @f@,
+-- @a@ and @b@, but computing @\\x -> body@ doesn't compute @body@.
+--
+-- It may leave out some binds that are always computed (e.g. the body of a
+-- fixpoint, or of a forced variable that holds a @delay@), but never includes
+-- a bind that might not be.
+--
+-- @since 2.0.0
+mustEvaluate ::
+  forall (ann :: Type).
+  NonEmptyVector (ANFBind ann) ->
+  Vector (Set Id)
+mustEvaluate allBinds = mustEval
+  where
+    mustEval :: Vector (Set Id)
+    mustEval = Vector.generate (NEVector.length allBinds) $ \ix ->
+      Set.insert (Id ix) $ case allBinds NEVector.! ix of
+        -- Leaves don't refer to other binds
+        ANFLeaf _ -> Set.empty
+        -- Forcing a delay runs its body
+        ANFForce _ r -> refEval r <> forcedEval r
+        -- A delay's body only runs when forced
+        ANFDelay _ _ -> Set.empty
+        -- A lambda's body only runs when applied
+        ANFLam {} -> Set.empty
+        -- Computing a fixpoint just builds the recursive function, as its body
+        -- is usually a lambda, so this adds nothing useful. If the body is not
+        -- a lambda, it does get computed once, but we conservatively ignore it.
+        ANFFix {} -> Set.empty
+        -- Applying a lambda to all of its arguments runs its body
+        ANFApply _ f xs -> refEval f <> foldMap refEval xs <> appliedEval f xs
+        ANFConstr _ _ fields -> foldMap refEval fields
+        -- Only one handler runs, so only what every handler evaluates counts
+        ANFCase _ scrut handlers ->
+          refEval scrut <> NEVector.foldl1' Set.intersection (NEVector.map refEval handlers)
+        -- A composition compiles to a lambda, whose body only runs when applied
+        ANFCompose _ _ -> Set.empty
+    refEval :: Ref -> Set Id
+    refEval = \case
+      AVar _ -> Set.empty
+      AnId (Id ix) -> mustEval Vector.! ix
+    forcedEval :: Ref -> Set Id
+    forcedEval = \case
+      AnId (Id ix) | ANFDelay _ body <- allBinds NEVector.! ix -> refEval body
+      _ -> Set.empty
+    appliedEval :: Ref -> NonEmptyVector Ref -> Set Id
+    appliedEval f xs = case f of
+      AnId (Id ix)
+        | ANFLam _ bvs body <- allBinds NEVector.! ix,
+          NEVector.length xs >= NEVector.length bvs ->
+            refEval body
+      _ -> Set.empty
+
+-- Determines whether a bind is an error-free constexpr (EFC): a bind whose
+-- evaluation can never fail or loop.
+--
+-- This is deliberately very simple, non-recursive and conservative, and makes
+-- no assumptions that could affect correctness: we only accept values, as
+-- evaluating a value just produces it, regardless of what it contains.
+--
+isEFC :: forall (ann :: Type). ANFBind ann -> Bool
+isEFC = \case
+  ANFLeaf ell -> case ell of
+    LConstant {} -> True
+    LBuiltin {} -> True
+    -- Precompiled code may do arbitrary work
+    LCompiled {} -> False
+    LError {} -> False
+  -- Forcing runs the delayed computation
+  ANFForce {} -> False
+  -- A delay's body only runs when forced
+  ANFDelay {} -> True
+  -- A lambda's body only runs when applied
+  ANFLam {} -> True
+  -- Computing a fixpoint runs its body
+  ANFFix {} -> False
+  -- Applications, constructors and cases are computations
+  ANFApply {} -> False
+  ANFConstr {} -> False
+  ANFCase {} -> False
+  -- A composition compiles to a lambda, whose body only runs when applied
+  ANFCompose {} -> True
 
 rankBindings ::
   NonEmptyVector Dependencies ->
@@ -571,8 +745,7 @@ rankBindings onlyDeps bindings = case NESet.deleteFindMin bindings of
   (lowestId, rest) ->
     let forwardMap = NEMap.singleton (Rank 0) . NESet.singleton $ lowestId
         reverseMap = NEMap.singleton lowestId . Rank $ 0
-        (completed, _) = Set.foldl' go (forwardMap, reverseMap) rest
-     in completed
+     in fst . Set.foldl' go (forwardMap, reverseMap) $ rest
   where
     -- We maintain both a 'forward' and 'reverse' accumulator here to make
     -- checking already-ranked `Id`s easy. We can do this because we know that
@@ -586,7 +759,7 @@ rankBindings onlyDeps bindings = case NESet.deleteFindMin bindings of
     go acc letBinding@(Id letIx) = case onlyDeps NEVector.! letIx of
       NoDeps -> insertRanked letBinding (Rank 0) acc
       Deps dir indir ->
-        let combinedDeps = Set.union (NESet.toSet dir) indir
+        let combinedDeps = Set.union (NESet.toSet . NEMap.keysSet $ dir) indir
             r = Set.foldl' (rankUpperBound (snd acc)) (Rank 0) combinedDeps
          in insertRanked letBinding r acc
     insertRanked ::
@@ -610,24 +783,22 @@ toBindingsBySite :: Map Id Id -> Map Id (NESet Id)
 toBindingsBySite = Map.foldrWithKey go Map.empty
   where
     go :: Id -> Id -> Map Id (NESet Id) -> Map Id (NESet Id)
-    go bind site = Map.insertWith NESet.union site . NESet.singleton $ bind
+    go bind site = Map.insertWith NESet.union site (NESet.singleton bind)
 
 -- Construct the final analysis.
 analyze ::
-  Set Id ->
+  Map Id BindingStatus ->
   Map Id (NEMap Rank (NESet Id)) ->
   Int ->
   ANFBind Dependencies ->
   ANFBind Analysis
-analyze candidates rankedBindings bindIx bind = case Map.lookup (Id bindIx) rankedBindings of
-  Nothing -> Analysis status Map.empty <$ bind
-  Just toLetBind -> Analysis status (NEMap.toMap toLetBind) <$ bind
+analyze candidatesByType rankedBindings bindIx bind =
+  case Map.lookup (Id bindIx) rankedBindings of
+    Nothing -> Analysis status Map.empty <$ bind
+    Just toLetBind -> Analysis status (NEMap.toMap toLetBind) <$ bind
   where
     status :: BindingStatus
-    status =
-      if Set.member (Id bindIx) candidates
-        then ShouldBind
-        else Shouldn'tBind
+    status = Map.findWithDefault Shouldn'tBind (Id bindIx) candidatesByType
 
 optimizeBindSite :: (HasCallStack) => NonEmptyVector Dependencies -> Id -> Id -> Id
 optimizeBindSite allDeps target currSite@(Id siteIx) = case allDeps NEVector.! siteIx of
@@ -641,34 +812,37 @@ optimizeBindSite allDeps target currSite@(Id siteIx) = case allDeps NEVector.! s
         <> show target
         <> "\nCurrent site: "
         <> show currSite
-  Deps dir _ ->
-    if NESet.member target dir
-      -- If the bind is our direct dependency, we _must_ `let`-bind here.
-      then currSite
-      else case NESet.size dir of
-        -- If we have a single direct dependency only, we are never an optimal
-        -- bind site, as we cound bind at that dependency instead.
-        1 -> optimizeBindSite allDeps target . NESet.findMin $ dir
-        -- If we have multiple direct dependencies, by our earlier analysis, we
-        -- know that at least one of these dependencies itself depends on
-        -- `target`. There are two caes:
-        --
-        -- 1. There is exactly one such dependency; or
-        -- 2. There is more than one such dependency.
-        --
-        -- The first time we encounter Case 2 is the optimal bind site. If we
-        -- see Case 1, then that dependency (or one of its dependencies) is
-        -- instead a better choice
-        _ ->
-          let suitableDeps = NESet.filter isSuitable dir
-           in case Set.size suitableDeps of
-                1 -> optimizeBindSite allDeps target . Set.findMin $ suitableDeps
-                _ -> currSite
+  Deps dir _ -> case NEMap.lookup target dir of
+    -- If the bind is our direct dependency, we _must_ `let`-bind here.
+    Just _ -> currSite
+    Nothing -> case NEMap.size dir of
+      -- If we have a single direct dependency only, we are never an optimal
+      -- bind site, as we could bind at that dependency instead.
+      1 ->
+        let (newSite, _) = NEMap.findMin dir
+         in optimizeBindSite allDeps target newSite
+      -- If we have multiple direct dependencies, by our earlier analysis, we
+      -- know that at least one of these dependencies itself depends on
+      -- `target`. There are two cases:
+      --
+      -- 1. There is exactly one such dependency; or
+      -- 2. There is more than one such dependency.
+      --
+      -- The first time we encounter Case 2 is the optimal bind site. If we see
+      -- Case 1, then that dependency, or one of its dependencies) is instead a
+      -- better choice.
+      _ ->
+        let suitableDeps = NESet.filter isSuitable . NEMap.keysSet $ dir
+         in case Set.size suitableDeps of
+              1 -> optimizeBindSite allDeps target . Set.findMin $ suitableDeps
+              _ -> currSite
   where
     isSuitable :: Id -> Bool
     isSuitable (Id candidateIx) = case allDeps NEVector.! candidateIx of
       NoDeps -> False
-      Deps dir indir -> NESet.member target dir || Set.member target indir
+      Deps dir indir ->
+        NESet.member target (NEMap.keysSet dir)
+          || Set.member target indir
 
 getAllDeps ::
   forall (ann :: Type).
@@ -731,9 +905,10 @@ getAllDeps binds = NEVector.unsafeCreate $ do
           -- We have to ensure that the sets of direct and indirect dependencies
           -- remain disjoint.
           Just (dir', indir') -> do
-            let newDir = NESet.union dir dir'
-            let newIndir = Set.difference (Set.union indir indir') (NESet.toSet newDir)
-            pure . Dependencies . Just $ (newDir, newIndir)
+            let newDir = NEMap.unionWith (+) dir dir'
+            let directDepsOnlyIds = NEMap.keysSet newDir
+            let newIndir = Set.difference (Set.union indir indir') (NESet.toSet directDepsOnlyIds)
+            pure . Dependencies $ Just (newDir, newIndir)
     refToDeps ::
       forall (m :: Type -> Type).
       (PrimMonad m) =>
@@ -752,22 +927,25 @@ getAllDeps binds = NEVector.unsafeCreate $ do
       AnId i@(Id ix) -> do
         Dependencies transitive <- getANFBindAnn <$> MVector.read mv ix
         let newTransitive = maybe Set.empty transify transitive
-        pure . Dependencies . Just $ (NESet.singleton i, newTransitive)
+        pure . Dependencies . Just $ (NEMap.singleton i 1, newTransitive)
     -- We maintain the invariant that direct and indirect dependencies of any
     -- bind are disjoint. Thus, we can just chuck everything together and not
     -- worry about it.
-    transify :: (NESet Id, Set Id) -> Set Id
-    transify (dir, indir) = Set.union (NESet.toSet dir) indir
+    transify :: (NEMap Id Int, Set Id) -> Set Id
+    transify (dir, indir) = Set.union (NESet.toSet . NEMap.keysSet $ dir) indir
 
 determineDemandSites ::
   NonEmptyVector Dependencies ->
-  Map Id (NESet Id)
-determineDemandSites = NEVector.foldl1' (Map.unionWith NESet.union) . NEVector.imap toDepMap
+  Map Id (NEMap Id Int)
+determineDemandSites =
+  NEVector.foldl1' (Map.unionWith (NEMap.unionWith (+))) . NEVector.imap toDirDepMap
   where
-    toDepMap :: Int -> Dependencies -> Map Id (NESet Id)
-    toDepMap currIdIx = \case
+    toDirDepMap :: Int -> Dependencies -> Map Id (NEMap Id Int)
+    toDirDepMap currIdIx = \case
       NoDeps -> Map.empty
-      Deps dirDeps _ -> Map.fromSet (const (NESet.singleton . Id $ currIdIx)) . NESet.toSet $ dirDeps
+      Deps dir _ -> NEMap.foldrWithKey (go currIdIx) Map.empty dir
+    go :: Int -> Id -> Int -> Map Id (NEMap Id Int) -> Map Id (NEMap Id Int)
+    go currIdIx depId depIdUseCount = Map.insert depId (NEMap.singleton (Id currIdIx) depIdUseCount)
 
 findBindSites ::
   (HasCallStack) =>
@@ -835,10 +1013,11 @@ collectVarDeps binds (Id i) = case binds NEVector.! i of
       AnId j -> collectVarDeps binds j
     combine :: Set Hash -> Ref -> Set Hash
     combine acc = Set.union acc . refToVars
-    bvToHash :: BoundVar -> Hash
-    bvToHash (BoundVar h _) = h
     bvsToHashes :: NonEmptyVector (Maybe BoundVar) -> Set Hash
     bvsToHashes = NEVector.foldl' (\acc -> maybe acc (\bv -> Set.insert (bvToHash bv) acc)) Set.empty
+
+bvToHash :: BoundVar -> Hash
+bvToHash (BoundVar h _) = h
 
 bvWithMultiplicity ::
   forall (a :: Type) (m :: Type -> Type).

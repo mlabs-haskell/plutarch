@@ -1,0 +1,12 @@
+(\a ->
+  let bind_i = (1000 :: Integer)
+  in AddInteger
+     # ( (\b c d e -> case (EqualsInteger # bind_i # a) [bind_i, ERROR])
+         # a
+         # a
+         # a
+         # (7 :: Integer)
+       )
+     # bind_i
+)
+# (5 :: Integer)

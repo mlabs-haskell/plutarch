@@ -1,0 +1,29 @@
+(\a b ->
+  let bind_j = <UnIData # b>
+  in case a
+       [ case a [(0 :: Integer), AddInteger # !bind_j # (7 :: Integer)]
+       , let bind_l = !bind_j
+         in AddInteger
+            # (
+                (\nnA02PIDu8z uLdzf3fTGAn c ->
+                  let bind_g = <UnIData # c>
+                  in case nnA02PIDu8z
+                       [ case uLdzf3fTGAn
+                           [ AddInteger # !bind_g # (3 :: Integer)
+                           , (0 :: Integer)
+                           ]
+                       , let bind_i = !bind_g
+                         in MultiplyInteger
+                            # (AddInteger # bind_i # (1 :: Integer))
+                            # (AddInteger # bind_i # (2 :: Integer))
+                       ]
+                )
+                # (True :: Bool)
+                # (False :: Bool)
+                # (IData # (100 :: Integer))
+              )
+            # (AddInteger # bind_l # bind_l)
+       ]
+)
+# (True :: Bool)
+# (IData # (7 :: Integer))

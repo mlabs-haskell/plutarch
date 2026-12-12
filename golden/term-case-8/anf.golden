@@ -1,0 +1,33 @@
+ANF Hashes:
+ #0 := m5XKL3leqWoN
+ #1 := odtykDZ33Rd
+ #2 := qz1xkBjEhTi
+ #3 := fBzj0GfC2ns
+ #4 := aEAsaFDiWjEN
+ #5 := mqE7eqJLvgvN
+ #6 := qJnQYmrum1r
+ #7 := vjMEhbkCp9cN
+ #8 := vyRIuwDii3A
+ #9 := tuE03akBdioN
+ #10 := qjJx7b4Msxl
+ #11 := ymjv4vJLXleN
+ #12 := ehM3D7TqeOs
+ #13 := oqfXyARBK0v
+ #14 := mL6ZE2GQRjeN
+
+ANF Binds:
+ #0 := AddInteger
+ #1 := UnIData
+ #2 := Apply #1 [c]
+ #3 := 3 :: Integer
+ #4 := Apply #0 [#2, #3]
+ #5 := 0 :: Integer
+ #6 := Case b [#4, #5]
+ #7 := MultiplyInteger
+ #8 := 1 :: Integer
+ #9 := Apply #0 [#2, #8]
+ #10 := 2 :: Integer
+ #11 := Apply #0 [#2, #10]
+ #12 := Apply #7 [#9, #11]
+ #13 := Case a [#6, #12]
+ #14 := \a:1 b:1 c:1 -> #13
