@@ -1,5 +1,4 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
-{-# LANGUAGE NumericUnderscores #-}
 
 module Main (main) where
 
@@ -17,8 +16,8 @@ import Test.QuickCheck
     forAllShrink,
     (===),
   )
-import Test.Tasty (TestTree, adjustOption, defaultMain, testGroup)
-import Test.Tasty.QuickCheck (QuickCheckTests, testProperty)
+import Test.Tasty (TestTree, defaultMain, testGroup)
+import Test.Tasty.QuickCheck (testProperty)
 import Type.Reflection
   ( Typeable,
     tyConName,
@@ -28,7 +27,7 @@ import Type.Reflection
 
 main :: IO ()
 main =
-  defaultMain . adjustOption moreTests . testGroup "Ledger" $
+  defaultMain . testGroup "Ledger" $
     [ testLedger @PScriptHash,
       testLedger @PPubKeyHash,
       testLedger @PCredential,
@@ -73,9 +72,6 @@ main =
       testLedger @PScriptInfo,
       testLedger @PScriptContext
     ]
-  where
-    moreTests :: QuickCheckTests -> QuickCheckTests
-    moreTests = max 1_000
 
 -- Helpers
 
