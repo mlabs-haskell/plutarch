@@ -1,3 +1,5 @@
+{-# LANGUAGE DuplicateRecordFields #-}
+
 module Plutarch.Prelude
   ( -- * DSL types
     BackendTerm.Term,
@@ -238,6 +240,10 @@ module Plutarch.Prelude
     Tx.PRedeemer (..),
     Contexts.PTxInInfo (..),
     Contexts.PTxInfo (..),
+    Contexts.PTopTxInfoSimplified (..),
+    Contexts.PTopTxInfo (..),
+    Contexts.PScriptInfo (..),
+    Contexts.PScriptContext (..),
 
     -- * Optics
     CanData.pencoded,

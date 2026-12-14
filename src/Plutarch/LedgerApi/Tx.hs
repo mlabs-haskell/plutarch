@@ -1,4 +1,6 @@
 {-# LANGUAGE ConstraintKinds #-}
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -19,6 +21,7 @@ where
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Coerce (coerce)
+import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
 import Plutarch.LedgerApi.Address (PAddress)
 import Plutarch.LedgerApi.Credential (PScriptHash)
@@ -101,6 +104,8 @@ data PTxOutRef = PTxOutRef
   }
 
 deriveFor ''PTxOutRef DataList AllInstances
+
+makeFieldLabelsNoPrefix ''PTxOutRef
 
 -- | @since 2.0.0
 deriving via
@@ -231,6 +236,8 @@ data PTxOut = PTxOut
   }
 
 deriveFor ''PTxOut DataList AllInstances
+
+makeFieldLabelsNoPrefix ''PTxOut
 
 -- | @since 2.0.0
 deriving via

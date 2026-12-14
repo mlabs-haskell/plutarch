@@ -1,5 +1,6 @@
 {-# LANGUAGE ConstraintKinds #-}
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
@@ -29,6 +30,10 @@ module Plutarch.LedgerApi.Contexts
     PTxInInfo (..),
     PVote (..),
     PTxInfo (..),
+    PTopTxInfoSimplified (..),
+    PTopTxInfo (..),
+    PScriptInfo (..),
+    PScriptContext (..),
   )
 where
 
@@ -77,6 +82,8 @@ data PGovernanceActionId = PGovernanceActionId
 
 deriveFor ''PGovernanceActionId DataList AllInstances
 
+makeFieldLabelsNoPrefix ''PGovernanceActionId
+
 -- | @since 2.0.0
 deriving via
   (PlutusRepresentableData PLA.GovernanceActionId)
@@ -96,6 +103,8 @@ data PProtocolVersion = PProtocolVersion
   }
 
 deriveFor ''PProtocolVersion DataList AllInstances
+
+makeFieldLabelsNoPrefix ''PProtocolVersion
 
 -- | @since 2.0.0
 deriving via
@@ -536,3 +545,141 @@ deriving via
   (PLiftableDataList PTxInfo PLA.TxInfo)
   instance
     PLiftable PTxInfo
+
+-- | Aggregated view of a top-level transaction together with all of its
+-- sub-transactions.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#t:TopTxInfoSimplified TopTxInfoSimplified>.
+--
+-- @since 2.0.0
+data PTopTxInfoSimplified = PTopTxInfoSimplified
+  { pids :: Term (PAsData (PBList (PAsData PTxId))),
+    pinputs :: Term (PAsData (PBList (PAsData PTxInInfo))),
+    preferenceInputs :: Term (PAsData (PBList (PAsData PTxInInfo))),
+    poutputs :: Term (PAsData (PBList (PAsData PTxOut))),
+    pmints :: Term (PAsData PBValue),
+    pburns :: Term (PAsData PBValue),
+    ptxCerts :: Term (PAsData (PBList (PAsData PTxCert))),
+    pwithdrawals :: Term (PAsData (PMapData PCredential PLovelace)),
+    pdirectDeposits :: Term (PAsData (PMapData PCredential PLovelace)),
+    pvalidRange :: Term (PAsData PPosixTimeRange),
+    pguards :: Term (PAsData (PBList (PAsData PCredential))),
+    prequiredTopLevelGuards :: Term (PAsData (PBList (PAsData PCredential))),
+    predeemerHashes :: Term (PAsData (PBList (PAsData PScriptHash))),
+    pdata :: Term (PAsData (PMapData PDatumHash PDatum)),
+    pvotes :: Term (PAsData (PMapData PVoter (PMapData PGovernanceActionId PVote))),
+    pproposalProcedures :: Term (PAsData (PBList (PAsData PProposalProcedure))),
+    pcurrentTreasuryAmount :: Term (PAsData (PMaybeData PLovelace)),
+    ptreasuryDonations :: Term (PAsData PLovelace)
+  }
+
+deriveFor ''PTopTxInfoSimplified DataList AllInstances
+
+makeFieldLabelsNoPrefix ''PTopTxInfoSimplified
+
+-- | @since 2.0.0
+deriving via
+  (PlutusRepresentableData PLA.TopTxInfoSimplified)
+  instance
+    PlutusRepresentable PLA.TopTxInfoSimplified
+
+-- | @since 2.0.0
+deriving via
+  (PLiftableDataList PTopTxInfoSimplified PLA.TopTxInfoSimplified)
+  instance
+    PLiftable PTopTxInfoSimplified
+
+-- | Information about a top-level transaction and its sub-transactions. Only
+-- available to guard scripts executed at the top level.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#t:TopTxInfo TopTxInfo>.
+--
+-- @since 2.0.0
+data PTopTxInfo = PTopTxInfo
+  { psubTransactions :: Term (PAsData (PBList (PAsData PTxInfo))),
+    pdatums :: Term (PAsData (PMapData PTxId PDatum)),
+    pstartingAccountBalanceIntervals :: Term (PAsData PAccountBalanceIntervals),
+    psimplified :: Term (PAsData PTopTxInfoSimplified)
+  }
+
+deriveFor ''PTopTxInfo DataList AllInstances
+
+makeFieldLabelsNoPrefix ''PTopTxInfo
+
+-- | @since 2.0.0
+deriving via
+  (PlutusRepresentableData PLA.TopTxInfo)
+  instance
+    PlutusRepresentable PLA.TopTxInfo
+
+-- | @since 2.0.0
+deriving via
+  (PLiftableDataList PTopTxInfo PLA.TopTxInfo)
+  instance
+    PLiftable PTopTxInfo
+
+-- | The purpose of the currently-executing script, together with information
+-- associated with that purpose.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#t:ScriptInfo ScriptInfo>.
+--
+-- @since 2.0.0
+data PScriptInfo
+  = PMintingScript (Term (PAsData PCurrencySymbol))
+  | PSpendingScript (Term (PAsData PTxOutRef)) (Term (PAsData (PMaybeData PDatum)))
+  | PWithdrawingScript (Term (PAsData PAccountId))
+  | -- | 0-based index of the 'PTxCert' in the transaction's certificates.
+    PCertifyingScript (Term (PAsData PInteger)) (Term (PAsData PTxCert))
+  | PVotingScript (Term (PAsData PVoter))
+  | -- | 0-based index of the 'PProposalProcedure' in the transaction's proposal
+    -- procedures.
+    PProposingScript (Term (PAsData PInteger)) (Term (PAsData PProposalProcedure))
+  | -- | 'PTopTxInfo' is present if and only if the guard is executed at the top
+    -- level.
+    PGuardingScript (Term (PAsData PInteger)) (Term (PAsData (PMaybeData PTopTxInfo)))
+
+deriveFor ''PScriptInfo DataPlutusCompact AllInstances
+
+-- | @since 2.0.0
+deriving via
+  (PlutusRepresentableData PLA.ScriptInfo)
+  instance
+    PlutusRepresentable PLA.ScriptInfo
+
+-- | @since 2.0.0
+deriving via
+  (PLiftableData PScriptInfo PLA.ScriptInfo)
+  instance
+    PLiftable PScriptInfo
+
+-- | The argument every script receives.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#t:ScriptContext ScriptContext>.
+--
+-- @since 2.0.0
+data PScriptContext = PScriptContext
+  { ptxInfo :: Term (PAsData PTxInfo),
+    predeemer :: Term (PAsData PRedeemer),
+    pscriptInfo :: Term (PAsData PScriptInfo),
+    pscriptHash :: Term (PAsData PScriptHash)
+  }
+
+deriveFor ''PScriptContext DataList AllInstances
+
+makeFieldLabelsNoPrefix ''PScriptContext
+
+-- | @since 2.0.0
+deriving via
+  (PlutusRepresentableData PLA.ScriptContext)
+  instance
+    PlutusRepresentable PLA.ScriptContext
+
+-- | @since 2.0.0
+deriving via
+  (PLiftableDataList PScriptContext PLA.ScriptContext)
+  instance
+    PLiftable PScriptContext

@@ -67,7 +67,11 @@ main =
       testLedger @PVote,
       testLedger @PRedeemer,
       testLedger @PTxInInfo,
-      testLedger @PTxInfo
+      testLedger @PTxInfo,
+      testLedger @PTopTxInfoSimplified,
+      testLedger @PTopTxInfo,
+      testLedger @PScriptInfo,
+      testLedger @PScriptContext
     ]
   where
     moreTests :: QuickCheckTests -> QuickCheckTests

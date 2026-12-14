@@ -1,4 +1,6 @@
 {-# LANGUAGE ConstraintKinds #-}
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -10,6 +12,7 @@ module Plutarch.LedgerApi.Address
   )
 where
 
+import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
 import Plutarch.LedgerApi.Credential (PCredential)
 import Plutarch.LedgerApi.MaybeData (PMaybeData)
@@ -76,6 +79,8 @@ data PAddress = PAddress
   }
 
 deriveFor ''PAddress DataList AllInstances
+
+makeFieldLabelsNoPrefix ''PAddress
 
 -- | @since 2.0.0
 deriving via

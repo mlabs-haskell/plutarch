@@ -1,4 +1,6 @@
 {-# LANGUAGE ConstraintKinds #-}
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -11,6 +13,7 @@ module Plutarch.LedgerApi.Time
 where
 
 import Data.Coerce (coerce)
+import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
 import Plutarch.LedgerApi.MaybeData (PMaybeData)
 import Plutarch.Primitive.Additive
@@ -90,10 +93,12 @@ instance PValidateData PPosixTime where
 -- @since 2.0.0
 data PPosixTimeRange = PPosixTimeRange
   { pfromInclusive :: Term (PAsData (PMaybeData PPosixTime)),
-    ptoInclusive :: Term (PAsData (PMaybeData PPosixTime))
+    ptoExclusive :: Term (PAsData (PMaybeData PPosixTime))
   }
 
 deriveFor ''PPosixTimeRange DataList AllInstances
+
+makeFieldLabelsNoPrefix ''PPosixTimeRange
 
 -- | @since 2.0.0
 deriving via
