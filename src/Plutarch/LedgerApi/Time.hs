@@ -1,6 +1,7 @@
 {-# LANGUAGE ConstraintKinds #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -9,21 +10,28 @@
 module Plutarch.LedgerApi.Time
   ( PPosixTime (..),
     PPosixTimeRange (..),
+
+    -- * Functions
+    pbefore,
+    pafter,
   )
 where
 
 import Data.Coerce (coerce)
+import Optics.Core (re, (%), (^.))
 import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
-import Plutarch.LedgerApi.MaybeData (PMaybeData)
+import Plutarch.LedgerApi.MaybeData (PMaybeData (PJustData, PNothingData))
 import Plutarch.Primitive.Additive
   ( PAdditiveGroup,
     PAdditiveMonoid,
     PAdditiveSemigroup,
   )
 import Plutarch.Primitive.BuiltinFun (pappendString)
-import Plutarch.Primitive.CanData (PCanData, pfromData)
+import Plutarch.Primitive.CanData (PCanData, pencoded, pfromData)
+import Plutarch.Primitive.Con (inTerm)
 import Plutarch.Primitive.Debug (pshow)
+import Plutarch.Primitive.DerivedFun (pfalse)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableDataList (PLiftableDataList),
@@ -32,12 +40,13 @@ import Plutarch.Primitive.Liftable
     pconstant,
   )
 import Plutarch.Primitive.Match (pmatch)
+import Plutarch.Primitive.Ord ((#<), (#<=))
 import Plutarch.Primitive.Representation
   ( pfundamental,
     punsafeSecondary,
     (#),
   )
-import Plutarch.Primitive.Singular (PAsData, PInteger)
+import Plutarch.Primitive.Singular (PAsData, PBool, PInteger)
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
@@ -111,3 +120,32 @@ deriving via
   (PLiftableDataList PPosixTimeRange PLA.POSIXTimeRange)
   instance
     PLiftable PPosixTimeRange
+
+-- Functions
+
+-- | Checks whether the time is strictly before every time in the range.
+-- Returns false if the range has no lower bound.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:before before>.
+--
+-- @since 2.0.0
+pbefore :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
+pbefore t range = pmatch (range ^. inTerm #pfromInclusive % re pencoded) $ \case
+  PJustData from -> pfundamental t #< pfundamental (pfromData from)
+  PNothingData -> pfalse
+
+-- | Checks whether the time is after every time in the range. Returns false if
+-- the range has no upper bound.
+--
+-- As the upper bound of a 'PPosixTimeRange' is exclusive, this holds when the
+-- time is at or after it.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:after after>.
+--
+-- @since 2.0.0
+pafter :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
+pafter t range = pmatch (range ^. inTerm #ptoExclusive % re pencoded) $ \case
+  PJustData to -> pfundamental (pfromData to) #<= pfundamental t
+  PNothingData -> pfalse

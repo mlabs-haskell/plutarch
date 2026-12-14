@@ -7,6 +7,7 @@ module Plutarch.Prelude.List
     plength,
     pindex,
     pfind,
+    pfilter,
     pcount,
     punsafeIndex,
     punsafeHead,
@@ -72,6 +73,28 @@ pfind p ell = go # ell
           (pjust x)
           (self # xs')
 
+-- | Keeps the elements that satisfy the predicate, in their original order.
+--
+-- @since 2.0.0
+pfilter ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term (a :~> S.PBool) ->
+  Term (PBList a) ->
+  Term (PBList a)
+pfilter p ell = go # ell
+  where
+    go :: Term (PBList a :~> PBList a)
+    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+      -- Builtin lists are typed, so we return the input's own empty list
+      -- rather than constructing one.
+      PBNil -> xs
+      PBCons x xs' ->
+        pif
+          (p # x)
+          (BF.pmkCons # x #$ self # xs')
+          (self # xs')
+
 -- | @since 2.0.0
 pindex ::
   forall (a :: Type).
@@ -86,7 +109,7 @@ pindex ell ix = go # pfundamental ix # ell
       PBNil -> pnothing
       PBCons x xs' ->
         pif
-          (ix #== pconstant 0)
+          (currIx #== pconstant 0)
           (pjust x)
           (self # (BF.psubtractInteger # currIx # pconstant 1) # xs')
 
@@ -121,12 +144,12 @@ pfoldl ::
   Term b ->
   Term (PBList a) ->
   Term b
-pfoldl f acc xs = go # xs
+pfoldl f acc xs = go # acc # xs
   where
-    go :: Term (PBList a :~> b)
-    go = pfix $ \self -> plam' $ \ell -> pmatch ell $ \case
-      PBNil -> acc
-      PBCons h t -> f # (self # t) # h
+    go :: Term (b :~> PBList a :~> b)
+    go = pfix $ \self -> plam' $ \acc' -> plam' $ \ell -> pmatch ell $ \case
+      PBNil -> acc'
+      PBCons h t -> self # (f # acc' # h) # t
 
 -- | Retrieves the element at the given (zero-indexed) position in the 'PBList'
 -- argument. This involves only two builtin calls, which makes this more

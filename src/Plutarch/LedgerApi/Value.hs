@@ -5,6 +5,12 @@
 module Plutarch.LedgerApi.Value
   ( PLovelace (..),
     PCurrencySymbol (..),
+
+    -- * Functions
+    pemptyValue,
+    plovelaceOf,
+    psetLovelace,
+    pwithoutLovelace,
   )
 where
 
@@ -17,7 +23,7 @@ import Plutarch.Primitive.Additive
     PAdditiveMonoid,
     PAdditiveSemigroup,
   )
-import Plutarch.Primitive.BuiltinFun (plengthOfByteString, punBData)
+import Plutarch.Primitive.BuiltinFun (pinsertCoin, plengthOfByteString, plookupCoin, punBData)
 import Plutarch.Primitive.CanData (PCanData)
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.Eq ((#==))
@@ -33,7 +39,7 @@ import Plutarch.Primitive.Representation
     punsafeSecondary,
     (#),
   )
-import Plutarch.Primitive.Singular (PByteString, PInteger)
+import Plutarch.Primitive.Singular (PBValue, PByteString, PInteger)
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
@@ -43,6 +49,7 @@ import Plutarch.TH.Strategy
     WhichInstances (AllInstances),
     deriveFor,
   )
+import PlutusCore.Value qualified as PLCValue
 import PlutusLedgerApi.V4 qualified as PLA
 import PlutusTx.Prelude qualified as PTx
 
@@ -114,3 +121,30 @@ instance PValidateData PCurrencySymbol where
               r
               perror
           )
+
+-- Functions
+
+-- | Returns the empty value.
+--
+-- @since 2.0.0
+pemptyValue :: Term PBValue
+pemptyValue = pconstant PLCValue.empty
+
+-- | Returns the amount of lovelace in a value.
+--
+-- @since 2.0.0
+plovelaceOf :: Term PBValue -> Term PInteger
+plovelaceOf v = plookupCoin # pconstant BS.empty # pconstant BS.empty # v
+
+-- | Sets the amount of lovelace in a value, keeping all other tokens. Setting
+-- it to zero removes the lovelace entry.
+--
+-- @since 2.0.0
+psetLovelace :: Term PInteger -> Term PBValue -> Term PBValue
+psetLovelace n v = pinsertCoin # pconstant BS.empty # pconstant BS.empty # n # v
+
+-- | Removes the lovelace from a value, keeping all other tokens.
+--
+-- @since 2.0.0
+pwithoutLovelace :: Term PBValue -> Term PBValue
+pwithoutLovelace = psetLovelace (pconstant 0)

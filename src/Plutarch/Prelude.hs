@@ -50,6 +50,14 @@ module Plutarch.Prelude
     -- ** Functions
     (S.:~>),
 
+    -- ** Unit
+
+    -- *** Type marker
+    S.PUnit,
+
+    -- *** Canonical value
+    DF.punit,
+
     -- ** Bool
 
     -- *** Type marker
@@ -63,6 +71,7 @@ module Plutarch.Prelude
     DF.pif,
     DF.por,
     DF.pand,
+    DF.pands,
     DF.pnot,
 
     -- ** Byte
@@ -127,6 +136,7 @@ module Plutarch.Prelude
     List.pindex,
     List.plength,
     List.pfind,
+    List.pfilter,
     List.pcount,
     List.pfoldr,
     List.pfoldl,
@@ -141,9 +151,31 @@ module Plutarch.Prelude
     -- *** Type marker
     S.PBArray,
 
+    -- ** Builtin value
+
+    -- *** Type marker
+    S.PBValue,
+
+    -- *** Primitive operations
+    BF.pinsertCoin,
+    BF.plookupCoin,
+    BF.punionValue,
+    BF.pvalueContains,
+    BF.pscaleValue,
+
+    -- *** Operations
+    Value.pemptyValue,
+    Value.plovelaceOf,
+    Value.psetLovelace,
+    Value.pwithoutLovelace,
+
     -- ** Tracing
     Trace.ptraceDebug,
     Trace.ptraceError,
+
+    -- ** Errors
+    Error.pfail,
+    Error.passert,
 
     -- ** Debug
     Debug.PDebug (..),
@@ -169,6 +201,7 @@ module Plutarch.Prelude
     Maybe.pjust,
     Maybe.pisNothing,
     Maybe.pisJust,
+    Maybe.passertMaybe,
 
     -- ** Equality
     Eq.PEq (..),
@@ -204,11 +237,16 @@ module Plutarch.Prelude
     Credential.PPubKeyHash (..),
     Credential.PScriptHash (..),
     Credential.PCredential (..),
+    Credential.ppubKeyCredentialData,
+    Credential.pscriptCredentialData,
     Address.PAccountId (..),
     Address.PAddress (..),
     Time.PPosixTime (..),
     MaybeData.PMaybeData (..),
+    MaybeData.passertMaybeData,
     Time.PPosixTimeRange (..),
+    Time.pbefore,
+    Time.pafter,
     Tx.PTxId (..),
     Tx.PTxOutRef (..),
     Tx.PDatum (..),
@@ -244,9 +282,18 @@ module Plutarch.Prelude
     Contexts.PTopTxInfo (..),
     Contexts.PScriptInfo (..),
     Contexts.PScriptContext (..),
+    Contexts.pfindInputByOutRef,
+    Contexts.pvaluePaidTo,
+    Contexts.pvaluePaidToCredential,
+    Contexts.pvaluePaidToAddress,
+    Contexts.psingleOutputTo,
+    Contexts.psingleOutputToCredential,
+    Contexts.psingleOutputToAddress,
+    Tx.pinlineDatum,
 
     -- * Optics
     CanData.pencoded,
+    CanData.pforgetData,
     Match.pmatching,
     Con.inTerm,
     Con.pover,
@@ -279,6 +326,7 @@ import Plutarch.Primitive.Con qualified as Con
 import Plutarch.Primitive.Debug qualified as Debug
 import Plutarch.Primitive.DerivedFun qualified as DF
 import Plutarch.Primitive.Eq qualified as Eq
+import Plutarch.Primitive.Error qualified as Error
 import Plutarch.Primitive.Function qualified as Function
 import Plutarch.Primitive.Liftable qualified as Lift
 import Plutarch.Primitive.Match qualified as Match

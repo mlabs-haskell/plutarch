@@ -6,6 +6,7 @@
 
 module Plutarch.LedgerApi.MaybeData
   ( PMaybeData (..),
+    passertMaybeData,
   )
 where
 
@@ -14,6 +15,7 @@ import Plutarch.Backend.Term (Term)
 import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.CanData (PCanData, pfromData)
 import Plutarch.Primitive.Debug (pshow)
+import Plutarch.Primitive.Error (pfail)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell),
     PLiftableData (PLiftableData),
@@ -23,7 +25,7 @@ import Plutarch.Primitive.Liftable
   )
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation (pfundamental, (#))
-import Plutarch.Primitive.Singular (PAsData)
+import Plutarch.Primitive.Singular (PAsData, PString)
 import Plutarch.Primitive.Term (perror)
 import Plutarch.TH.Strategy
   ( Strategy (DataPlutus),
@@ -39,6 +41,20 @@ data PMaybeData (a :: Type)
   | PNothingData
 
 deriveFor ''PMaybeData DataPlutus AllInstances
+
+-- | Returns the value inside a 'PJustData'. Fails with the message on
+-- 'PNothingData', as 'pfail'.
+--
+-- @since 2.0.0
+passertMaybeData ::
+  forall (a :: Type).
+  (PCanData a) =>
+  Term PString ->
+  Term (PMaybeData a) ->
+  Term a
+passertMaybeData msg t = pmatch t $ \case
+  PJustData x -> pfromData x
+  PNothingData -> pfail msg
 
 -- | @since 2.0.0
 deriving via

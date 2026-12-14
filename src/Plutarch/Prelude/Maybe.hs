@@ -8,6 +8,7 @@ module Plutarch.Prelude.Maybe
     pisNothing,
     pisJust,
     punsafeFromJust,
+    passertMaybe,
   )
 where
 
@@ -17,11 +18,12 @@ import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pfalse, ptrue)
+import Plutarch.Primitive.Error (pfail)
 import Plutarch.Primitive.Liftable (pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Ord (POrd (ple, plt))
 import Plutarch.Primitive.Representation (PlutarchType, (#))
-import Plutarch.Primitive.Singular (PBool)
+import Plutarch.Primitive.Singular (PBool, PString)
 import Plutarch.Primitive.Term (perror, plam')
 import Plutarch.TH.Strategy
   ( Strategy (SOP),
@@ -94,4 +96,18 @@ punsafeFromJust ::
   Term a
 punsafeFromJust t = pmatch t $ \case
   PNothing -> perror
+  PJust x -> x
+
+-- | Returns the value inside a 'PJust'. Fails with the message on 'PNothing',
+-- as 'pfail'.
+--
+-- @since 2.0.0
+passertMaybe ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term PString ->
+  Term (PMaybe a) ->
+  Term a
+passertMaybe msg t = pmatch t $ \case
+  PNothing -> pfail msg
   PJust x -> x

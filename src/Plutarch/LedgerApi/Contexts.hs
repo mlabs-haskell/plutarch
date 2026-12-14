@@ -2,6 +2,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -34,24 +35,39 @@ module Plutarch.LedgerApi.Contexts
     PTopTxInfo (..),
     PScriptInfo (..),
     PScriptContext (..),
+
+    -- * Functions
+    pfindInputByOutRef,
+    pvaluePaidTo,
+    pvaluePaidToCredential,
+    pvaluePaidToAddress,
+    psingleOutputTo,
+    psingleOutputToCredential,
+    psingleOutputToAddress,
   )
 where
 
+import Optics.Core (re, (%), (^.))
 import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
-import Plutarch.LedgerApi.Address (PAccountId)
+import Plutarch.LedgerApi.Address (PAccountId, PAddress)
 import Plutarch.LedgerApi.AssocMap (PMapData)
 import Plutarch.LedgerApi.Credential (PCredential, PPubKeyHash, PScriptHash)
 import Plutarch.LedgerApi.MaybeData (PMaybeData)
 import Plutarch.LedgerApi.Ratio (PRationalData)
 import Plutarch.LedgerApi.Time (PPosixTimeRange)
 import Plutarch.LedgerApi.Tx (PDatum, PDatumHash, PRedeemer, PTxId, PTxOut, PTxOutRef)
-import Plutarch.LedgerApi.Value (PCurrencySymbol, PLovelace)
-import Plutarch.Primitive.BuiltinFun (pappendString)
-import Plutarch.Primitive.CanData (PCanData (pfromData))
-import Plutarch.Primitive.Composite (PBList)
-import Plutarch.Primitive.Con (pcon)
+import Plutarch.LedgerApi.Value (PCurrencySymbol, PLovelace, pemptyValue)
+import Plutarch.Prelude.List (pfind, pfoldr)
+import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pisNothing, pjust, pnothing)
+import Plutarch.Primitive.BuiltinFun (pappendString, punionValue)
+import Plutarch.Primitive.CanData (PCanData (pfromData), pencoded)
+import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
+import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
+import Plutarch.Primitive.DerivedFun (pif)
+import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableData (PLiftableData),
@@ -63,8 +79,8 @@ import Plutarch.Primitive.Liftable
   )
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation (pfundamental, (#))
-import Plutarch.Primitive.Singular (PAsData, PBValue, PData, PInteger)
-import Plutarch.Primitive.Term (perror)
+import Plutarch.Primitive.Singular (PAsData, PBValue, PBool, PData, PInteger, (:~>))
+import Plutarch.Primitive.Term (perror, pfix, plam')
 import Plutarch.Primitive.Validate (PValidateData (pwithValidated))
 import Plutarch.TH.Strategy
   ( Strategy (DataList, DataPlutus, DataPlutusCompact, Newtype),
@@ -683,3 +699,111 @@ deriving via
   (PLiftableDataList PScriptContext PLA.ScriptContext)
   instance
     PLiftable PScriptContext
+
+-- Functions
+
+-- | Finds the input that spends the output with the given reference. Returns
+-- 'PNothing' if not present.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findTxInByTxOutRef findTxInByTxOutRef>.
+--
+-- @since 2.0.0
+pfindInputByOutRef ::
+  Term (PAsData PTxOutRef) ->
+  Term (PBList (PAsData PTxInInfo)) ->
+  Term (PMaybe PTxInInfo)
+pfindInputByOutRef ref inputs =
+  pmatch (pfind (plam1 $ \i -> pfromData i ^. inTerm #poutRef #== ref) inputs) $ \case
+    PJust i -> pjust (pfromData i)
+    PNothing -> pnothing
+
+-- | Returns the total value of the outputs satisfying the predicate.
+--
+-- @since 2.0.0
+pvaluePaidTo ::
+  Term (PAsData PTxOut :~> PBool) ->
+  Term (PBList (PAsData PTxOut)) ->
+  Term PBValue
+pvaluePaidTo p = pfoldr step pemptyValue
+  where
+    step = plam2 $ \outData acc ->
+      let outVal = pfromData outData ^. inTerm #ptxOutValue % re pencoded
+       in pif (p # outData) (punionValue # outVal # acc) acc
+
+-- | Returns the total value paid to a credential, across all outputs whose
+-- payment credential is the given one.
+--
+-- Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:valuePaidTo valuePaidTo>
+-- corresponds to
+-- @'pvaluePaidToCredential' . 'Plutarch.LedgerApi.Credential.ppubKeyCredentialData'@.
+--
+-- @since 2.0.0
+pvaluePaidToCredential ::
+  Term (PAsData PCredential) ->
+  Term (PBList (PAsData PTxOut)) ->
+  Term PBValue
+pvaluePaidToCredential cred = pvaluePaidTo (toCredential cred)
+
+-- | Returns the total value paid to an address, across all outputs whose
+-- address is exactly the given one, including its staking part.
+--
+-- @since 2.0.0
+pvaluePaidToAddress ::
+  Term (PAsData PAddress) ->
+  Term (PBList (PAsData PTxOut)) ->
+  Term PBValue
+pvaluePaidToAddress addr = pvaluePaidTo (toAddress addr)
+
+-- | Finds the only output satisfying the predicate. Returns 'PNothing' if there
+-- is no such output, or more than one.
+--
+-- @since 2.0.0
+psingleOutputTo ::
+  Term (PAsData PTxOut :~> PBool) ->
+  Term (PBList (PAsData PTxOut)) ->
+  Term (PMaybe PTxOut)
+psingleOutputTo p outputs = go # outputs
+  where
+    go :: Term (PBList (PAsData PTxOut) :~> PMaybe PTxOut)
+    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+      PBNil -> pnothing
+      PBCons outData rest ->
+        pif
+          (p # outData)
+          (pif (pisNothing $ pfind p rest) (pjust $ pfromData outData) pnothing)
+          (self # rest)
+
+-- | Finds the only output whose payment credential is the given one. Returns
+-- 'PNothing' if there is no such output, or more than one.
+--
+-- @since 2.0.0
+psingleOutputToCredential ::
+  Term (PAsData PCredential) ->
+  Term (PBList (PAsData PTxOut)) ->
+  Term (PMaybe PTxOut)
+psingleOutputToCredential cred = psingleOutputTo (toCredential cred)
+
+-- | Finds the only output whose address is exactly the given one, including
+-- its staking part. Returns 'PNothing' if there is no such output, or more
+-- than one.
+--
+-- @since 2.0.0
+psingleOutputToAddress ::
+  Term (PAsData PAddress) ->
+  Term (PBList (PAsData PTxOut)) ->
+  Term (PMaybe PTxOut)
+psingleOutputToAddress addr = psingleOutputTo (toAddress addr)
+
+-- Helpers
+
+-- Whether an output's payment credential is the given one.
+toCredential :: Term (PAsData PCredential) -> Term (PAsData PTxOut :~> PBool)
+toCredential cred = plam1 $ \outData ->
+  let outCred = pfromData outData ^. inTerm #ptxOutAddress % re pencoded % inTerm #paddressCredential
+   in outCred #== cred
+
+-- Whether an output's address is exactly the given one.
+toAddress :: Term (PAsData PAddress) -> Term (PAsData PTxOut :~> PBool)
+toAddress addr = plam1 $ \outData -> pfromData outData ^. inTerm #ptxOutAddress #== addr

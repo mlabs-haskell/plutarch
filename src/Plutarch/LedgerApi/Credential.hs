@@ -3,11 +3,19 @@
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
+-- TODO: `deriveFor` with `DataPlutusCompact` emits an empty `() =>` instance
+-- context, which triggers -Wredundant-constraints once the instances are used
+-- in this module.
+{-# OPTIONS_GHC -Wno-redundant-constraints #-}
 
 module Plutarch.LedgerApi.Credential
   ( PScriptHash (..),
     PPubKeyHash (..),
     PCredential (..),
+
+    -- * Functions
+    ppubKeyCredentialData,
+    pscriptCredentialData,
   )
 where
 
@@ -19,7 +27,7 @@ import Plutarch.Primitive.BuiltinFun
   ( pappendString,
     plengthOfByteString,
   )
-import Plutarch.Primitive.CanData (PCanData (pfromData))
+import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData))
 import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pif)
@@ -150,3 +158,17 @@ deriving via
   (PLiftableData PCredential PLA.Credential)
   instance
     PLiftable PCredential
+
+-- Functions
+
+-- | Builds the @Data@-encoded credential of a public key.
+--
+-- @since 2.0.0
+ppubKeyCredentialData :: Term (PAsData PPubKeyHash) -> Term (PAsData PCredential)
+ppubKeyCredentialData = ptoData . pcon . PPubKeyCredential
+
+-- | Builds the @Data@-encoded credential of a script.
+--
+-- @since 2.0.0
+pscriptCredentialData :: Term (PAsData PScriptHash) -> Term (PAsData PCredential)
+pscriptCredentialData = ptoData . pcon . PScriptCredential

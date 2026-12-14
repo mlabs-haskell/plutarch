@@ -126,6 +126,9 @@ class
   reprToHask = Right
 
 -- | @since 2.0.0
+instance PlutusRepresentable ()
+
+-- | @since 2.0.0
 instance PlutusRepresentable Integer
 
 -- | @since 2.0.0
@@ -268,6 +271,9 @@ class
   type AsHaskell a :: Type
   plutToRepr :: Term a -> Either LiftError (AsPlutus (AsHaskell a))
   reprToPlut :: AsPlutus (AsHaskell a) -> Term a
+
+-- | @since 2.0.0
+deriving via (PLiftableDirect S.PUnit ()) instance PLiftable S.PUnit
 
 -- | @since 2.0.0
 deriving via (PLiftableDirect S.PBool Bool) instance PLiftable S.PBool

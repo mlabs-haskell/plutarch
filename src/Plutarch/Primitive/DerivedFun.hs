@@ -1,12 +1,16 @@
 -- | @since 2.0.0
 module Plutarch.Primitive.DerivedFun
-  ( -- * 'PBool'
+  ( -- * 'PUnit'
+    punit,
+
+    -- * 'PBool'
     ptrue,
     pfalse,
     pif,
     pnot,
     por,
     pand,
+    pands,
 
     -- * Numeric
     pisNegative,
@@ -31,10 +35,17 @@ import Plutarch.Primitive.Representation
 import Plutarch.Primitive.Singular
   ( PBool,
     PInteger,
+    PUnit,
     (:~>),
   )
 import Plutarch.Primitive.Term (punsafeCase, punsafeConstant)
 import PlutusCore qualified as PLC
+
+-- | The unit 'Term'.
+--
+-- @since 2.0.0
+punit :: Term PUnit
+punit = punsafeConstant . PLC.someValue $ ()
 
 -- | Canonical true 'Term'.
 --
@@ -83,6 +94,18 @@ pand ::
   Term PBool ->
   Term PBool
 pand x y = pif x y pfalse
+
+-- | Lazy conjunction of all the given conditions: evaluation stops at the first
+-- false one. Returns true on an empty list.
+--
+-- @since 2.0.0
+pands ::
+  [Term PBool] ->
+  Term PBool
+pands = \case
+  [] -> ptrue
+  [x] -> x
+  x : xs -> pand x (pands xs)
 
 -- | Logical negation.
 --

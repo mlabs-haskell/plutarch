@@ -96,6 +96,7 @@ library
     Plutarch.Primitive.Debug
     Plutarch.Primitive.DerivedFun
     Plutarch.Primitive.Eq
+    Plutarch.Primitive.Error
     Plutarch.Primitive.Function
     Plutarch.Primitive.Liftable
     Plutarch.Primitive.Match
