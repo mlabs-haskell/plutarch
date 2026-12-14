@@ -7,7 +7,7 @@ module Plutarch.TH.DataList
 where
 
 import Control.Monad (unless, when)
-import Data.Foldable (foldrM)
+import Data.Foldable (foldlM, foldrM)
 import Data.Vector (Vector)
 import Data.Vector qualified as Vector
 import Data.Vector.NonEmpty (NonEmptyVector)
@@ -131,7 +131,7 @@ derivePMatch tyVars tyName cName fieldTypes =
         -- this is a quadratic procedure. We can reverse in linear time.
         let headsNames = reverse headsNamesBackwards
         -- Build up applications of all heads to the constructor.
-        conAppButLast <- foldrM (\headName acc -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE cName') headsNames
+        conAppButLast <- foldlM (\acc headName -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE cName') headsNames
         -- Add the last argument by taking the head of the last tail.
         conAppE <- AppE conAppButLast <$> [e|$punsafeCoerceE (pheadList @PData # $(pure (VarE lastTailName)))|]
         -- Hit it with the continuation internally.

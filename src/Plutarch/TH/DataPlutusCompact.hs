@@ -8,7 +8,7 @@ where
 
 import Control.Monad (when)
 import Data.Coerce (coerce)
-import Data.Foldable (foldrM)
+import Data.Foldable (foldlM, foldrM)
 import Data.Ord (comparing)
 import Data.Traversable.WithIndex (itraverse)
 import Data.Vector (Vector)
@@ -243,14 +243,14 @@ derivePMatch tyVars tyName cs (nameLast, fieldsLast) =
         withPreload contName tagName (arityLast, nameLast') (aritiesRest, namesRest) (headName : preloadNamesBackwards) tailName (n - 1)
     mkHandler' :: Name -> [Name] -> Name -> Q Exp
     mkHandler' contName preloadedNames conName = do
-      conAppE <- foldrM (\headName acc -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE conName) preloadedNames
+      conAppE <- foldlM (\acc headName -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE conName) preloadedNames
       pure . AppE (VarE contName) $ conAppE
     mkHandler :: Name -> Name -> [Name] -> (Name, Int) -> Q Exp
     mkHandler lastTail contName preloadedNamesBackwards (conName, arity) = case arity of
       -- All of our arguments have been preloaded already.
       0 -> do
         let headsNames = reverse preloadedNamesBackwards
-        conAppE <- foldrM (\headName acc -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE conName) headsNames
+        conAppE <- foldlM (\acc headName -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE conName) headsNames
         pure . AppE (VarE contName) $ conAppE
       -- Some items still remain to be loaded.
       n -> go contName conName preloadedNamesBackwards lastTail (n - 1)
@@ -261,7 +261,7 @@ derivePMatch tyVars tyName cs (nameLast, fieldsLast) =
         -- this is a quadratic procedure. We can reverse in linear time.
         let headsNames = reverse headsNamesBackwards
         -- Build up applications of all heads to the constructor.
-        conAppButLast <- foldrM (\headName acc -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE cName) headsNames
+        conAppButLast <- foldlM (\acc headName -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE cName) headsNames
         -- Add the last argument by taking the head of the last tail.
         conAppE <- AppE conAppButLast <$> [e|$punsafeCoerceE (pheadList @PData # $(pure (VarE lastTailName)))|]
         -- Hit it with the continuation internally.

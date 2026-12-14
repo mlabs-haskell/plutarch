@@ -25,7 +25,7 @@ case
                        # ( AppendString
                            # (
                                case
-                                 (case (UnConstrData # c) [bind_z])
+                                 (case (UnConstrData # a) [bind_z])
                                  [bind_bb, bind_cb]
                              )
                            # bind_eb
@@ -37,7 +37,7 @@ case
                            # ( AppendString
                                # (
                                    case
-                                     (case (UnConstrData # a) [bind_z])
+                                     (case (UnConstrData # c) [bind_z])
                                      [bind_bb, bind_cb]
                                  )
                                # bind_eb

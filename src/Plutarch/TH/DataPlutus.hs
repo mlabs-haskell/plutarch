@@ -7,7 +7,7 @@ module Plutarch.TH.DataPlutus
 where
 
 import Control.Monad (when)
-import Data.Foldable (foldrM)
+import Data.Foldable (foldlM, foldrM)
 import Data.Traversable.WithIndex (itraverse)
 import Data.Vector (Vector)
 import Data.Vector qualified as Vector
@@ -157,7 +157,7 @@ derivePMatch tyVars tyName cs (nameLast, fieldsLast) =
       -- Reverse field names, take last head, assemble.
       1 -> do
         let fieldNames = reverse fieldNamesBackwards
-        conAppButLast <- foldrM (\headName acc -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE conName) fieldNames
+        conAppButLast <- foldlM (\acc headName -> AppE acc <$> [e|$punsafeCoerceE $(pure (VarE headName))|]) (ConE conName) fieldNames
         conAppE <- AppE conAppButLast <$> [e|$punsafeCoerceE (pheadList @PData # $(pure lastTail))|]
         pure . AppE (VarE contName) $ conAppE
       -- Take one more field
