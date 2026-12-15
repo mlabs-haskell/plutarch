@@ -44,6 +44,18 @@ module Plutarch.LedgerApi.Contexts
     psingleOutputTo,
     psingleOutputToCredential,
     psingleOutputToAddress,
+    ptxGuardedBy,
+    ptxSignedBy,
+    pisTopLevelTx,
+    pfindOwnInput,
+    pgetContinuingOutputs,
+    pvalueSpent,
+    pvalueProduced,
+    pfindContinuingOutputs,
+    pownCurrencySymbol,
+    pguardingTopTxInfo,
+    pfindDatum,
+    pfindDatumHash,
   )
 where
 
@@ -51,21 +63,21 @@ import Optics.Core (re, (%), (^.))
 import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
 import Plutarch.LedgerApi.Address (PAccountId, PAddress)
-import Plutarch.LedgerApi.AssocMap (PMapData)
-import Plutarch.LedgerApi.Credential (PCredential, PPubKeyHash, PScriptHash)
-import Plutarch.LedgerApi.MaybeData (PMaybeData)
+import Plutarch.LedgerApi.AssocMap (PMapData, pfindKey, plookup)
+import Plutarch.LedgerApi.Credential (PCredential, PPubKeyHash, PScriptHash, ppubKeyCredentialData)
+import Plutarch.LedgerApi.MaybeData (PMaybeData (PJustData, PNothingData))
 import Plutarch.LedgerApi.Ratio (PRationalData)
 import Plutarch.LedgerApi.Time (PPosixTimeRange)
 import Plutarch.LedgerApi.Tx (PDatum, PDatumHash, PRedeemer, PTxId, PTxOut, PTxOutRef)
 import Plutarch.LedgerApi.Value (PCurrencySymbol, PLovelace, pemptyValue)
-import Plutarch.Prelude.List (pfind, pfoldr)
+import Plutarch.Prelude.List (pelem, pfilter, pfind, pfindIndices, pfoldr)
 import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pisNothing, pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun (pappendString, punionValue)
 import Plutarch.Primitive.CanData (PCanData (pfromData), pencoded)
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
-import Plutarch.Primitive.DerivedFun (pif)
+import Plutarch.Primitive.DerivedFun (pfalse, pif, ptrue)
 import Plutarch.Primitive.Eq ((#==))
 import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
@@ -79,7 +91,7 @@ import Plutarch.Primitive.Liftable
   )
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation (pfundamental, (#))
-import Plutarch.Primitive.Singular (PAsData, PBValue, PBool, PData, PInteger, (:~>))
+import Plutarch.Primitive.Singular (PAsData, PBValue, PBool, PData, PInteger, PNatural, (:~>))
 import Plutarch.Primitive.Term (perror, pfix, plam')
 import Plutarch.Primitive.Validate (PValidateData (pwithValidated))
 import Plutarch.TH.Strategy
@@ -718,6 +730,19 @@ pfindInputByOutRef ref inputs =
     PJust i -> pjust (pfromData i)
     PNothing -> pnothing
 
+-- | Finds the input that spends the output the script is validating. Returns
+-- 'PNothing' if the script isn't spending.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findOwnInput findOwnInput>.
+--
+-- @since 2.0.0
+pfindOwnInput :: Term PScriptContext -> Term (PMaybe PTxInInfo)
+pfindOwnInput ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
+  PSpendingScript outRef _ ->
+    pfindInputByOutRef outRef $ ctx ^. inTerm #ptxInfo % re pencoded % inTerm #pinputs % re pencoded
+  _ -> pnothing
+
 -- | Returns the total value of the outputs satisfying the predicate.
 --
 -- @since 2.0.0
@@ -755,6 +780,32 @@ pvaluePaidToAddress ::
   Term (PBList (PAsData PTxOut)) ->
   Term PBValue
 pvaluePaidToAddress addr = pvaluePaidTo (toAddress addr)
+
+-- | Returns the total value of the transaction's inputs.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:valueSpent valueSpent>.
+--
+-- @since 2.0.0
+pvalueSpent :: Term PTxInfo -> Term PBValue
+pvalueSpent txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #pinputs % re pencoded
+  where
+    step = plam2 $ \inData acc ->
+      let inVal = pfromData inData ^. inTerm #presolved % re pencoded % inTerm #ptxOutValue % re pencoded
+       in punionValue # inVal # acc
+
+-- | Returns the total value of the transaction's outputs.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:valueProduced valueProduced>.
+--
+-- @since 2.0.0
+pvalueProduced :: Term PTxInfo -> Term PBValue
+pvalueProduced txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #poutputs % re pencoded
+  where
+    step = plam2 $ \outData acc ->
+      let outVal = pfromData outData ^. inTerm #ptxOutValue % re pencoded
+       in punionValue # outVal # acc
 
 -- | Finds the only output satisfying the predicate. Returns 'PNothing' if there
 -- is no such output, or more than one.
@@ -795,6 +846,129 @@ psingleOutputToAddress ::
   Term (PBList (PAsData PTxOut)) ->
   Term (PMaybe PTxOut)
 psingleOutputToAddress addr = psingleOutputTo (toAddress addr)
+
+-- | Gets the outputs in the current sub-transaction or top-level transaction
+-- that pay to the same script address we are currently spending from. This
+-- does not search the outputs of the whole transaction. Returns 'PNothing' if
+-- the script isn't spending.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:getContinuingOutputs getContinuingOutputs>,
+-- which fails instead of returning 'PNothing'.
+--
+-- @since 2.0.0
+pgetContinuingOutputs :: Term PScriptContext -> Term (PMaybe (PBList (PAsData PTxOut)))
+pgetContinuingOutputs ctx = pmatch (pfindOwnInput ctx) $ \case
+  PJust ownInput ->
+    let ownAddress = ownInput ^. inTerm #presolved % re pencoded % inTerm #ptxOutAddress
+     in pjust $ pfilter (toAddress ownAddress) outputs
+  PNothing -> pnothing
+  where
+    outputs = ctx ^. inTerm #ptxInfo % re pencoded % inTerm #poutputs % re pencoded
+
+-- | Checks whether the transaction is guarded by the given credential, that
+-- is, signed by it for a public key or authorized by it for a script.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:txGuardedBy txGuardedBy>.
+--
+-- @since 2.0.0
+ptxGuardedBy :: Term (PAsData PCredential) -> Term PTxInfo -> Term PBool
+ptxGuardedBy cred txInfo =
+  pelem cred $ txInfo ^. inTerm #pguards % re pencoded
+
+-- | Checks whether the transaction is signed by the given public key.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:txSignedBy txSignedBy>.
+--
+-- @since 2.0.0
+ptxSignedBy :: Term (PAsData PPubKeyHash) -> Term PTxInfo -> Term PBool
+ptxSignedBy pkh = ptxGuardedBy $ ppubKeyCredentialData pkh
+
+-- | Checks whether the transaction is a top-level one, that is, not a
+-- sub-transaction of another.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:isTopLevelTx isTopLevelTx>.
+--
+-- @since 2.0.0
+pisTopLevelTx :: Term PTxInfo -> Term PBool
+pisTopLevelTx txInfo = pmatch (txInfo ^. inTerm #psubTxIx % re pencoded) $ \case
+  PNothingData -> ptrue
+  PJustData _ -> pfalse
+
+-- | Finds the indices of the outputs in the current sub-transaction or
+-- top-level transaction that pay to the same script address we are currently
+-- spending from. This does not search the outputs of the whole transaction.
+-- Returns 'PNothing' if the script isn't spending.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findContinuingOutputs findContinuingOutputs>,
+-- which fails instead of returning 'PNothing'.
+--
+-- @since 2.0.0
+pfindContinuingOutputs :: Term PScriptContext -> Term (PMaybe (PBList PNatural))
+pfindContinuingOutputs ctx = pmatch (pfindOwnInput ctx) $ \case
+  PJust ownInput ->
+    let ownAddress = ownInput ^. inTerm #presolved % re pencoded % inTerm #ptxOutAddress
+     in pjust $ pfindIndices (toAddress ownAddress) outputs
+  PNothing -> pnothing
+  where
+    outputs = ctx ^. inTerm #ptxInfo % re pencoded % inTerm #poutputs % re pencoded
+
+-- | Returns the currency symbol of the policy the script is minting under.
+-- Returns 'PNothing' if the script isn't minting.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:ownCurrencySymbol ownCurrencySymbol>,
+-- which fails instead of returning 'PNothing'.
+--
+-- @since 2.0.0
+pownCurrencySymbol :: Term PScriptContext -> Term (PMaybe PCurrencySymbol)
+pownCurrencySymbol ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
+  PMintingScript symbol -> pjust $ pfromData symbol
+  _ -> pnothing
+
+-- | Returns the information on the whole transaction, if the script is a guard
+-- of the top-level transaction. Returns 'PNothing' otherwise.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:guardingTopTxInfo guardingTopTxInfo>.
+--
+-- @since 2.0.0
+pguardingTopTxInfo :: Term PScriptContext -> Term (PMaybe PTopTxInfo)
+pguardingTopTxInfo ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
+  PGuardingScript _ topTxInfo -> pmatch (pfromData topTxInfo) $ \case
+    PJustData t -> pjust $ pfromData t
+    PNothingData -> pnothing
+  _ -> pnothing
+
+-- | Finds the datum with the given hash among the transaction's datums.
+-- Returns 'PNothing' if not present.
+--
+-- The transaction's datums are those supplied by hash. Inline datums aren't
+-- among them, see 'Plutarch.LedgerApi.Tx.pinlineDatum'.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findDatum findDatum>.
+--
+-- @since 2.0.0
+pfindDatum :: Term (PAsData PDatumHash) -> Term PTxInfo -> Term (PMaybe PDatum)
+pfindDatum hash txInfo = plookup hash $ txInfo ^. inTerm #pdata % re pencoded
+
+-- | Finds the hash of the given datum among the transaction's datums. Returns
+-- 'PNothing' if not present.
+--
+-- The transaction's datums are those supplied by hash. Inline datums aren't
+-- among them, see 'Plutarch.LedgerApi.Tx.pinlineDatum'.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findDatumHash findDatumHash>.
+--
+-- @since 2.0.0
+pfindDatumHash :: Term (PAsData PDatum) -> Term PTxInfo -> Term (PMaybe PDatumHash)
+pfindDatumHash datum txInfo = pfindKey datum $ txInfo ^. inTerm #pdata % re pencoded
 
 -- Helpers
 

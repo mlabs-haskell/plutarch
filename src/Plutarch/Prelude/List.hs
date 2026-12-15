@@ -7,7 +7,11 @@ module Plutarch.Prelude.List
     plength,
     pindex,
     pfind,
+    pfindIndices,
     pfilter,
+    pany,
+    pall,
+    pelem,
     pcount,
     punsafeIndex,
     punsafeHead,
@@ -24,7 +28,7 @@ import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.DerivedFun qualified as DF
-import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Eq (PEq, (#==))
 import Plutarch.Primitive.Liftable (pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation
@@ -73,6 +77,28 @@ pfind p ell = go # ell
           (pjust x)
           (self # xs')
 
+-- | Returns the indices of the elements that satisfy the predicate, in
+-- ascending order.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-tx/PlutusTx-List.html#v:findIndices findIndices>.
+--
+-- @since 2.0.0
+pfindIndices ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term (a :~> S.PBool) ->
+  Term (PBList a) ->
+  Term (PBList S.PNatural)
+pfindIndices p ell = go # pconstant 0 # ell
+  where
+    go :: Term (S.PInteger :~> PBList a :~> PBList S.PNatural)
+    go = pfix $ \self -> plam' $ \ix -> plam' $ \xs -> pmatch xs $ \case
+      PBNil -> pconstant []
+      PBCons x xs' ->
+        let rest = self # (BF.paddInteger # ix # pconstant 1) # xs'
+         in pif (p # x) (BF.pmkCons # punsafeSecondary ix # rest) rest
+
 -- | Keeps the elements that satisfy the predicate, in their original order.
 --
 -- @since 2.0.0
@@ -94,6 +120,51 @@ pfilter p ell = go # ell
           (p # x)
           (BF.pmkCons # x #$ self # xs')
           (self # xs')
+
+-- | Checks whether any element satisfies the predicate. Stops at the first
+-- one that does.
+--
+-- @since 2.0.0
+pany ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term (a :~> S.PBool) ->
+  Term (PBList a) ->
+  Term S.PBool
+pany p ell = go # ell
+  where
+    go :: Term (PBList a :~> S.PBool)
+    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+      PBNil -> DF.pfalse
+      PBCons x xs' -> pif (p # x) DF.ptrue (self # xs')
+
+-- | Checks whether all elements satisfy the predicate. Stops at the first one
+-- that doesn't.
+--
+-- @since 2.0.0
+pall ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term (a :~> S.PBool) ->
+  Term (PBList a) ->
+  Term S.PBool
+pall p ell = go # ell
+  where
+    go :: Term (PBList a :~> S.PBool)
+    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+      PBNil -> DF.ptrue
+      PBCons x xs' -> pif (p # x) (self # xs') DF.pfalse
+
+-- | Checks whether the element is in the list.
+--
+-- @since 2.0.0
+pelem ::
+  forall (a :: Type).
+  (PEq a) =>
+  Term a ->
+  Term (PBList a) ->
+  Term S.PBool
+pelem x = pany $ plam' (#== x)
 
 -- | @since 2.0.0
 pindex ::

@@ -14,6 +14,17 @@ module Plutarch.LedgerApi.Time
     -- * Functions
     pbefore,
     pafter,
+    pinterval,
+    pfrom,
+    pto,
+    palways,
+    psingleton,
+    pmember,
+    pisEmpty,
+    pcontains,
+    poverlaps,
+    pintersection,
+    phull,
   )
 where
 
@@ -26,12 +37,13 @@ import Plutarch.Primitive.Additive
   ( PAdditiveGroup,
     PAdditiveMonoid,
     PAdditiveSemigroup,
+    (#+),
   )
 import Plutarch.Primitive.BuiltinFun (pappendString)
-import Plutarch.Primitive.CanData (PCanData, pencoded, pfromData)
-import Plutarch.Primitive.Con (inTerm)
+import Plutarch.Primitive.CanData (PCanData, pencoded, pfromData, ptoData)
+import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
-import Plutarch.Primitive.DerivedFun (pfalse)
+import Plutarch.Primitive.DerivedFun (pand, pfalse, pif, pnot, por, ptrue)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableDataList (PLiftableDataList),
@@ -131,8 +143,8 @@ deriving via
 --
 -- @since 2.0.0
 pbefore :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
-pbefore t range = pmatch (range ^. inTerm #pfromInclusive % re pencoded) $ \case
-  PJustData from -> pfundamental t #< pfundamental (pfromData from)
+pbefore t range = pmatch (lower range) $ \case
+  PJustData from -> pfundamental t #< time from
   PNothingData -> pfalse
 
 -- | Checks whether the time is after every time in the range. Returns false if
@@ -146,6 +158,200 @@ pbefore t range = pmatch (range ^. inTerm #pfromInclusive % re pencoded) $ \case
 --
 -- @since 2.0.0
 pafter :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
-pafter t range = pmatch (range ^. inTerm #ptoExclusive % re pencoded) $ \case
-  PJustData to -> pfundamental (pfromData to) #<= pfundamental t
+pafter t range = pmatch (upper range) $ \case
+  PJustData to -> time to #<= pfundamental t
   PNothingData -> pfalse
+
+-- | Builds the range from the first time, inclusive, to the second, exclusive.
+-- The bounds aren't checked: if the second time isn't after the first, the
+-- range is empty.
+--
+-- Unlike Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:interval interval>,
+-- the second time is excluded.
+--
+-- @since 2.0.0
+pinterval :: Term PPosixTime -> Term PPosixTime -> Term PPosixTimeRange
+pinterval from to = mkRange (bound from) (bound to)
+
+-- | Builds the range of all times at or after the given one.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:from from>.
+--
+-- @since 2.0.0
+pfrom :: Term PPosixTime -> Term PPosixTimeRange
+pfrom from = mkRange (bound from) unbounded
+
+-- | Builds the range of all times strictly before the given one.
+--
+-- @since 2.0.0
+pto :: Term PPosixTime -> Term PPosixTimeRange
+pto to = mkRange unbounded (bound to)
+
+-- | The range of all times.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:always always>.
+--
+-- @since 2.0.0
+palways :: Term PPosixTimeRange
+palways = mkRange unbounded unbounded
+
+-- | Builds the range that contains only the given time.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:singleton singleton>.
+--
+-- @since 2.0.0
+psingleton :: Term PPosixTime -> Term PPosixTimeRange
+psingleton t = pinterval t $ t #+ pconstant 1
+
+-- | Checks whether the time is in the range.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:member member>.
+--
+-- @since 2.0.0
+pmember :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
+pmember t range =
+  pand
+    ( pmatch (lower range) $ \case
+        PJustData from -> time from #<= pfundamental t
+        PNothingData -> ptrue
+    )
+    ( pmatch (upper range) $ \case
+        PJustData to -> pfundamental t #< time to
+        PNothingData -> ptrue
+    )
+
+-- | Checks whether the range contains no times.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:isEmpty isEmpty>.
+--
+-- @since 2.0.0
+pisEmpty :: Term PPosixTimeRange -> Term PBool
+pisEmpty range = pnot $ nonEmpty (lower range) (upper range)
+
+-- | Checks whether the first range contains every time in the second. Every
+-- range contains an empty one.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:contains contains>.
+--
+-- @since 2.0.0
+pcontains :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PBool
+pcontains outer inner =
+  por (pisEmpty inner) $
+    pand
+      (lowerLE (lower outer) (lower inner))
+      (upperLE (upper inner) (upper outer))
+
+-- | Checks whether some time is in both ranges.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:overlaps overlaps>.
+--
+-- @since 2.0.0
+poverlaps :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PBool
+poverlaps a b =
+  nonEmpty
+    (maxLower (lower a) (lower b))
+    (minUpper (upper a) (upper b))
+
+-- | Returns the range of times that are in both ranges. It may be empty.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:intersection intersection>.
+--
+-- @since 2.0.0
+pintersection :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PPosixTimeRange
+pintersection a b =
+  mkRange
+    (maxLower (lower a) (lower b))
+    (minUpper (upper a) (upper b))
+
+-- | Returns the smallest range that contains both ranges. An empty range adds
+-- no times, so the hull of a range and an empty one is that range. Plinth's
+-- hull takes the outer bounds of both instead, so an empty range can widen it.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:hull hull>.
+--
+-- @since 2.0.0
+phull :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PPosixTimeRange
+phull a b =
+  pif (pisEmpty a) b $
+    pif (pisEmpty b) a $
+      mkRange
+        (minLower (lower a) (lower b))
+        (maxUpper (upper a) (upper b))
+
+-- Helpers
+
+lower :: Term PPosixTimeRange -> Term (PMaybeData PPosixTime)
+lower range = range ^. inTerm #pfromInclusive % re pencoded
+
+upper :: Term PPosixTimeRange -> Term (PMaybeData PPosixTime)
+upper range = range ^. inTerm #ptoExclusive % re pencoded
+
+bound :: Term PPosixTime -> Term (PMaybeData PPosixTime)
+bound = pcon . PJustData . ptoData
+
+unbounded :: Term (PMaybeData PPosixTime)
+unbounded = pcon PNothingData
+
+mkRange :: Term (PMaybeData PPosixTime) -> Term (PMaybeData PPosixTime) -> Term PPosixTimeRange
+mkRange from to = pcon $ PPosixTimeRange (ptoData from) (ptoData to)
+
+time :: Term (PAsData PPosixTime) -> Term PInteger
+time = pfundamental . pfromData
+
+-- Whether some time is at or after the lower bound and before the upper one.
+nonEmpty :: Term (PMaybeData PPosixTime) -> Term (PMaybeData PPosixTime) -> Term PBool
+nonEmpty from to = pmatch from $ \case
+  PNothingData -> ptrue
+  PJustData x -> pmatch to $ \case
+    PNothingData -> ptrue
+    PJustData y -> time x #< time y
+
+-- Whether the first lower bound is at or below the second.
+lowerLE :: Term (PMaybeData PPosixTime) -> Term (PMaybeData PPosixTime) -> Term PBool
+lowerLE a b = pmatch a $ \case
+  PNothingData -> ptrue
+  PJustData x -> pmatch b $ \case
+    PNothingData -> pfalse
+    PJustData y -> time x #<= time y
+
+-- Whether the first upper bound is at or below the second.
+upperLE :: Term (PMaybeData PPosixTime) -> Term (PMaybeData PPosixTime) -> Term PBool
+upperLE a b = pmatch b $ \case
+  PNothingData -> ptrue
+  PJustData y -> pmatch a $ \case
+    PNothingData -> pfalse
+    PJustData x -> time x #<= time y
+
+minLower ::
+  Term (PMaybeData PPosixTime) ->
+  Term (PMaybeData PPosixTime) ->
+  Term (PMaybeData PPosixTime)
+minLower a b = pif (lowerLE a b) a b
+
+maxLower ::
+  Term (PMaybeData PPosixTime) ->
+  Term (PMaybeData PPosixTime) ->
+  Term (PMaybeData PPosixTime)
+maxLower a b = pif (lowerLE a b) b a
+
+minUpper ::
+  Term (PMaybeData PPosixTime) ->
+  Term (PMaybeData PPosixTime) ->
+  Term (PMaybeData PPosixTime)
+minUpper a b = pif (upperLE a b) a b
+
+maxUpper ::
+  Term (PMaybeData PPosixTime) ->
+  Term (PMaybeData PPosixTime) ->
+  Term (PMaybeData PPosixTime)
+maxUpper a b = pif (upperLE a b) b a

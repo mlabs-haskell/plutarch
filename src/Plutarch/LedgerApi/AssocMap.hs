@@ -3,16 +3,24 @@
 
 module Plutarch.LedgerApi.AssocMap
   ( PMapData (..),
+
+    -- * Functions
+    plookup,
+    pfindKey,
   )
 where
 
 import Data.Kind (Type)
 import Plutarch.Backend.Term (Term)
+import Plutarch.Prelude.List (pfind)
+import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun (pmapData, punMapData)
 import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData))
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil), PBPair (PBPair))
 import Plutarch.Primitive.Con (PCon (pcon'), pcon)
 import Plutarch.Primitive.Debug (PDebug (pdebug), pshow)
+import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Function (plam1)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell),
     PLiftableData (PLiftableData),
@@ -102,3 +110,38 @@ deriving via
       PTxData.FromData (AsHaskell v)
     ) =>
     PLiftable (PMapData k v)
+
+-- Functions
+
+-- | Returns the value at the given key. Returns 'PNothing' if not present. If
+-- the key appears more than once, returns the value of the first entry.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-tx/PlutusTx-AssocMap.html#v:lookup lookup>.
+--
+-- @since 2.0.0
+plookup ::
+  forall (k :: Type) (v :: Type).
+  (PCanData v) =>
+  Term (PAsData k) ->
+  Term (PMapData k v) ->
+  Term (PMaybe v)
+plookup key m = pmatch m $ \(PMapData entries) ->
+  pmatch (pfind (plam1 $ \entry -> pmatch entry $ \(PBPair k _) -> k #== key) entries) $ \case
+    PJust entry -> pmatch entry $ \(PBPair _ v) -> pjust $ pfromData v
+    PNothing -> pnothing
+
+-- | Returns the key of the first entry with the given value. Returns
+-- 'PNothing' if not present.
+--
+-- @since 2.0.0
+pfindKey ::
+  forall (k :: Type) (v :: Type).
+  (PCanData k) =>
+  Term (PAsData v) ->
+  Term (PMapData k v) ->
+  Term (PMaybe k)
+pfindKey value m = pmatch m $ \(PMapData entries) ->
+  pmatch (pfind (plam1 $ \entry -> pmatch entry $ \(PBPair _ v) -> v #== value) entries) $ \case
+    PJust entry -> pmatch entry $ \(PBPair k _) -> pjust $ pfromData k
+    PNothing -> pnothing
