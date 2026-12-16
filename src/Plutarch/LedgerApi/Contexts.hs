@@ -65,7 +65,7 @@ import Plutarch.Backend.Term (Term)
 import Plutarch.LedgerApi.Address (PAccountId, PAddress)
 import Plutarch.LedgerApi.AssocMap (PMapData, pfindKey, plookup)
 import Plutarch.LedgerApi.Credential (PCredential, PPubKeyHash, PScriptHash, ppubKeyCredentialData)
-import Plutarch.LedgerApi.MaybeData (PMaybeData (PJustData, PNothingData))
+import Plutarch.LedgerApi.MaybeData (PMaybeData, pisNothingData, pmaybeDataToMaybe)
 import Plutarch.LedgerApi.Ratio (PRationalData)
 import Plutarch.LedgerApi.Time (PPosixTimeRange)
 import Plutarch.LedgerApi.Tx (PDatum, PDatumHash, PRedeemer, PTxId, PTxOut, PTxOutRef)
@@ -77,7 +77,7 @@ import Plutarch.Primitive.CanData (PCanData (pfromData), pencoded)
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
-import Plutarch.Primitive.DerivedFun (pfalse, pif, ptrue)
+import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.Eq ((#==))
 import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
@@ -894,9 +894,7 @@ ptxSignedBy pkh = ptxGuardedBy $ ppubKeyCredentialData pkh
 --
 -- @since 2.0.0
 pisTopLevelTx :: Term PTxInfo -> Term PBool
-pisTopLevelTx txInfo = pmatch (txInfo ^. inTerm #psubTxIx % re pencoded) $ \case
-  PNothingData -> ptrue
-  PJustData _ -> pfalse
+pisTopLevelTx txInfo = pisNothingData $ txInfo ^. inTerm #psubTxIx % re pencoded
 
 -- | Finds the indices of the outputs in the current sub-transaction or
 -- top-level transaction that pay to the same script address we are currently
@@ -939,9 +937,7 @@ pownCurrencySymbol ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \ca
 -- @since 2.0.0
 pguardingTopTxInfo :: Term PScriptContext -> Term (PMaybe PTopTxInfo)
 pguardingTopTxInfo ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
-  PGuardingScript _ topTxInfo -> pmatch (pfromData topTxInfo) $ \case
-    PJustData t -> pjust $ pfromData t
-    PNothingData -> pnothing
+  PGuardingScript _ topTxInfo -> pmaybeDataToMaybe $ pfromData topTxInfo
   _ -> pnothing
 
 -- | Finds the datum with the given hash among the transaction's datums.

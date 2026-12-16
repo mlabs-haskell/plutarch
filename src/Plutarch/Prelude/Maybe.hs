@@ -2,13 +2,25 @@
 {-# LANGUAGE TemplateHaskell #-}
 
 module Plutarch.Prelude.Maybe
-  ( PMaybe (..),
+  ( -- * Type
+    PMaybe (..),
+
+    -- * Construction
     pnothing,
     pjust,
+
+    -- * Queries
     pisNothing,
     pisJust,
-    punsafeFromJust,
+
+    -- * Elimination
+    pmaybe,
+    pfromMaybe,
     passertMaybe,
+    punsafeFromJust,
+
+    -- * Transformation
+    pmapMaybe,
   )
 where
 
@@ -88,7 +100,48 @@ pisJust t = pmatch t $ \case
   PNothing -> pfalse
   PJust _ -> ptrue
 
--- | @since 2.0.0
+-- | Applies the function to the value inside a 'PJust'. Returns the default on
+-- 'PNothing'.
+--
+-- @since 2.0.0
+pmaybe ::
+  forall (a :: Type) (b :: Type).
+  (PlutarchType a, PlutarchType b) =>
+  Term b ->
+  (Term a -> Term b) ->
+  Term (PMaybe a) ->
+  Term b
+pmaybe def f t = pmatch t $ \case
+  PNothing -> def
+  PJust x -> f x
+
+-- | Returns the value inside a 'PJust', or the default on 'PNothing'.
+--
+-- @since 2.0.0
+pfromMaybe ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term a ->
+  Term (PMaybe a) ->
+  Term a
+pfromMaybe def = pmaybe def id
+
+-- | Applies the function to the value inside a 'PJust', keeping 'PNothing' as
+-- is.
+--
+-- @since 2.0.0
+pmapMaybe ::
+  forall (a :: Type) (b :: Type).
+  (PlutarchType a, PlutarchType b) =>
+  (Term a -> Term b) ->
+  Term (PMaybe a) ->
+  Term (PMaybe b)
+pmapMaybe f = pmaybe pnothing $ pjust . f
+
+-- | Returns the value inside a 'PJust'. Fails without a message on
+-- 'PNothing'.
+--
+-- @since 2.0.0
 punsafeFromJust ::
   forall (a :: Type).
   (PlutarchType a) =>

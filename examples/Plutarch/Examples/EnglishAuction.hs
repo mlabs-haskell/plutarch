@@ -155,7 +155,7 @@ pauctionCheck ctx =
         pfromData $ pvalidateData @PAuctionRedeemer r
    in pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
         PSpendingScript outRef mDatum ->
-          pmatch (passertMaybeData (pmessage NoDatum) $ pfromData mDatum) $ \(PDatum rawDatum) ->
+          pmatch (pfromData $ passertMaybeData (pmessage NoDatum) $ pfromData mDatum) $ \(PDatum rawDatum) ->
             let ownInputInfo =
                   passertMaybe (pmessage OwnInputNotFound) $ pfindInputByOutRef outRef inputs
                 ownInput = ownInputInfo ^. inTerm #presolved % re pencoded
