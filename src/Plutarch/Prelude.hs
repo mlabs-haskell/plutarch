@@ -160,15 +160,22 @@ module Plutarch.Prelude
     -- *** Type marker
     S.PBValue,
 
-    -- *** Primitive operations
-    BF.pinsertCoin,
-    BF.plookupCoin,
-    BF.punionValue,
-    BF.pvalueContains,
-    BF.pscaleValue,
-
     -- *** Operations
+    Value.plookupCoin,
+    Value.pinsertCoin,
+    Value.punionValue,
+    Value.pvalueContains,
+    Value.pscaleValue,
+    Value.ppolicies,
+    Value.pkeepPolicies,
+    Value.pdropPolicies,
+    Value.passetCount,
+    Value.pvalueToMap,
     Value.pemptyValue,
+    Value.padaSymbol,
+    Value.padaToken,
+    Value.psingletonValue,
+    Value.plovelaceValue,
     Value.plovelaceOf,
     Value.psetLovelace,
     Value.pwithoutLovelace,
@@ -293,6 +300,7 @@ module Plutarch.Prelude
     Contexts.PDelegatee (..),
     Contexts.PTxCert (..),
     Value.PCurrencySymbol (..),
+    Value.PTokenName (..),
     Contexts.PVoter (..),
     Contexts.PScriptPurpose (..),
     Contexts.PVote (..),
