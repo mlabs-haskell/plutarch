@@ -133,6 +133,9 @@ module Plutarch.Prelude
     C.PBList (..),
 
     -- *** Operations
+    List.pnil,
+    List.pcons,
+    List.pnull,
     List.pindex,
     List.plength,
     List.pfind,
@@ -170,7 +173,6 @@ module Plutarch.Prelude
     Value.pkeepPolicies,
     Value.pdropPolicies,
     Value.passetCount,
-    Value.pvalueToMap,
     Value.pemptyValue,
     Value.padaSymbol,
     Value.padaToken,
@@ -179,6 +181,21 @@ module Plutarch.Prelude
     Value.plovelaceOf,
     Value.psetLovelace,
     Value.pwithoutLovelace,
+
+    -- ** Map value
+
+    -- *** Type
+    Value.PValue (PValue),
+
+    -- *** Operations
+    Value.ptoValue,
+    Value.pfromValue,
+    Value.punsafeValue,
+    Value.pfoldrValue,
+    Value.panyValue,
+    Value.pallValue,
+    Value.pfilterValue,
+    Value.ppolicyTokens,
 
     -- ** Tracing
     Trace.ptraceDebug,
@@ -299,8 +316,15 @@ module Plutarch.Prelude
     Contexts.PColdCommitteeCredential (..),
     RatioData.PRationalData (..),
     AssocMap.PMapData (..),
-    AssocMap.plookup,
-    AssocMap.pfindKey,
+    AssocMap.pemptyMap,
+    AssocMap.psingletonMap,
+    AssocMap.pnullMap,
+    AssocMap.plookupMap,
+    AssocMap.pfindKeyMap,
+    AssocMap.pfoldrMapWithKey,
+    AssocMap.panyMapWithKey,
+    AssocMap.pallMapWithKey,
+    AssocMap.pfilterMapWithKey,
     Contexts.PCommittee (..),
     Value.PLovelace (..),
     Contexts.PChangedParameters (..),

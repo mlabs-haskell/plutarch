@@ -2,7 +2,10 @@
 {-# OPTIONS_GHC -Wno-redundant-constraints #-}
 
 module Plutarch.Prelude.List
-  ( pfoldr,
+  ( pnil,
+    pcons,
+    pnull,
+    pfoldr,
     pfoldl,
     plength,
     pindex,
@@ -29,7 +32,7 @@ import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.DerivedFun qualified as DF
 import Plutarch.Primitive.Eq (PEq, (#==))
-import Plutarch.Primitive.Liftable (pconstant)
+import Plutarch.Primitive.Liftable (PLiftable, pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation
   ( PlutarchType,
@@ -41,6 +44,36 @@ import Plutarch.Primitive.Representation
 import Plutarch.Primitive.Singular ((:~>))
 import Plutarch.Primitive.Singular qualified as S
 import Plutarch.Primitive.Term (pfix, plam')
+
+-- | Returns the empty list.
+--
+-- @since 2.0.0
+pnil ::
+  forall (a :: Type).
+  (PLiftable a) =>
+  Term (PBList a)
+pnil = pconstant []
+
+-- | Adds an element to the front of a list.
+--
+-- @since 2.0.0
+pcons ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term a ->
+  Term (PBList a) ->
+  Term (PBList a)
+pcons x xs = BF.pmkCons # x # xs
+
+-- | Checks whether a list is empty.
+--
+-- @since 2.0.0
+pnull ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term (PBList a) ->
+  Term S.PBool
+pnull xs = BF.pnullList # xs
 
 -- | @since 2.0.0
 pcount ::

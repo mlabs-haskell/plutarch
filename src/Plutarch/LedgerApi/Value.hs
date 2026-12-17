@@ -6,18 +6,18 @@ module Plutarch.LedgerApi.Value
   ( PLovelace (..),
     PCurrencySymbol (..),
     PTokenName (..),
+    PValue (..),
 
     -- * Builtins
     plookupCoin,
     pinsertCoin,
-    BF.punionValue,
-    BF.pvalueContains,
-    BF.pscaleValue,
+    punionValue,
+    pvalueContains,
+    pscaleValue,
     ppolicies,
     pkeepPolicies,
     pdropPolicies,
     passetCount,
-    pvalueToMap,
 
     -- * Construction
     pemptyValue,
@@ -30,14 +30,38 @@ module Plutarch.LedgerApi.Value
     plovelaceOf,
     psetLovelace,
     pwithoutLovelace,
+
+    -- * Conversion
+    ptoValue,
+    pfromValue,
+    punsafeValue,
+
+    -- * Iteration
+    pfoldrValue,
+    panyValue,
+    pallValue,
+    pfilterValue,
+    ppolicyTokens,
   )
 where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Coerce (coerce)
+import Data.Kind (Type)
 import Plutarch.Backend.Term (Term)
-import Plutarch.LedgerApi.AssocMap (PMapData)
+import Plutarch.LedgerApi.AssocMap
+  ( PMapData (PMapData),
+    pallMapWithKey,
+    panyMapWithKey,
+    pemptyMap,
+    pfilterMapWithKey,
+    pfoldrMapWithKey,
+    plookupMap,
+    pnullMap,
+  )
+import Plutarch.Prelude.List (pcons)
+import Plutarch.Prelude.Maybe (pfromMaybe)
 import Plutarch.Primitive.Additive
   ( PAdditiveGroup,
     PAdditiveMonoid,
@@ -46,24 +70,27 @@ import Plutarch.Primitive.Additive
 import Plutarch.Primitive.BuiltinFun (plengthOfByteString, punBData)
 import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData))
-import Plutarch.Primitive.Composite (PBList)
+import Plutarch.Primitive.Composite (PBList (PBCons, PBNil), PBPair (PBPair))
+import Plutarch.Primitive.Con (pcon)
+import Plutarch.Primitive.Debug (PDebug)
 import Plutarch.Primitive.DerivedFun (pif)
-import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Eq (PEq, (#==))
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PlutusRepresentable (AsPlutus, haskToRepr, reprToHask),
     ReprError (UserSpecified),
     pconstant,
   )
-import Plutarch.Primitive.Match (pmatch)
+import Plutarch.Primitive.Match (PMatch (pmatch'), pmatch)
 import Plutarch.Primitive.Ord ((#<=))
 import Plutarch.Primitive.Representation
-  ( pfundamental,
+  ( PlutarchType (PRepresentation),
+    pfundamental,
     punsafeSecondary,
     (#),
   )
-import Plutarch.Primitive.Singular (PBValue, PByteString, PInteger, PNatural)
-import Plutarch.Primitive.Term (perror, punsafeCoerce)
+import Plutarch.Primitive.Singular (PBValue, PBool, PByteString, PData, PInteger, PNatural)
+import Plutarch.Primitive.Term (perror, pfix, plam', punsafeCoerce)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
   )
@@ -132,7 +159,7 @@ instance PLiftable PCurrencySymbol where
 -- | @since 2.0.0
 instance PCanData PCurrencySymbol
 
--- | @sicne 2.0.0
+-- | @since 2.0.0
 instance PValidateData PCurrencySymbol where
   pwithValidated d r =
     let asBS = punBData # d
@@ -145,7 +172,7 @@ instance PValidateData PCurrencySymbol where
               perror
           )
 
--- @since 2.0.0
+-- | @since 2.0.0
 newtype PTokenName = PTokenName (Term PByteString)
 
 deriveFor ''PTokenName Newtype AllInstances
@@ -172,6 +199,57 @@ instance PValidateData PTokenName where
   pwithValidated d r =
     pif ((plengthOfByteString # (punBData # d)) #<= pconstant 32) r perror
 
+-- | A value as a data-encoded map from each currency symbol to the amounts of
+-- its tokens. Unlike 'PBValue', its tokens can be iterated over.
+--
+-- It has the same guarantees as the builtin value:
+--
+-- * Currency symbols are strictly ascending, and so are the token names under
+--   each currency symbol, so neither repeats.
+-- * Every currency symbol has at least one token.
+-- * No amount is zero.
+-- * Currency symbols and token names are at most 32 bytes.
+-- * Amounts are in the range @[-2^127, 2^127 - 1]@.
+--
+-- Get one from a builtin value with 'ptoValue'. A map can only be turned into
+-- one with 'punsafeValue', which doesn't check the guarantees.
+--
+-- @since 2.0.0
+newtype PValue
+  = PValue (Term (PMapData PCurrencySymbol (PMapData PTokenName PInteger)))
+
+-- | @since 2.0.0
+instance PlutarchType PValue where
+  type PRepresentation PValue = PData
+
+-- | @since 2.0.0
+instance PMatch PValue where
+  pmatch' t f = f . PValue . punsafeSecondary $ t
+
+-- | Compares the data encodings, which are canonical.
+--
+-- @since 2.0.0
+instance PEq PValue
+
+-- | @since 2.0.0
+instance PDebug PValue
+
+-- | @since 2.0.0
+instance PCanData PValue
+
+-- | Checks the guarantees with the builtin that converts data into a builtin
+-- value.
+--
+-- @since 2.0.0
+instance PValidateData PValue where
+  pwithValidated = pwithValidated @PBValue
+
+-- | @since 2.0.0
+instance PLiftable PValue where
+  type AsHaskell PValue = PLCValue.Value
+  plutToRepr t = plutToRepr $ pfromValue t
+  reprToPlut v = ptoValue $ reprToPlut v
+
 -- Builtins
 
 -- | Returns the amount of the token in a value. Returns zero if the value
@@ -197,6 +275,30 @@ pinsertCoin ::
 pinsertCoin symbol token n v =
   BF.pinsertCoin # pfundamental symbol # pfundamental token # n # v
 
+-- | Merges two values, adding the amounts of tokens present in both. Tokens
+-- whose amounts sum to zero are removed. Fails if a sum is out of the range
+-- @[-2^127, 2^127 - 1]@.
+--
+-- @since 2.0.0
+punionValue :: Term PBValue -> Term PBValue -> Term PBValue
+punionValue v1 v2 = BF.punionValue # v1 # v2
+
+-- | Checks whether the first value holds at least the amount of every token in
+-- the second. Fails if either value has a negative amount, such as the burns
+-- in a transaction's mint.
+--
+-- @since 2.0.0
+pvalueContains :: Term PBValue -> Term PBValue -> Term PBool
+pvalueContains v1 v2 = BF.pvalueContains # v1 # v2
+
+-- | Multiplies every amount in a value by the given factor. Tokens whose
+-- amounts become zero are removed. Fails if a product is out of the range
+-- @[-2^127, 2^127 - 1]@.
+--
+-- @since 2.0.0
+pscaleValue :: Term PInteger -> Term PBValue -> Term PBValue
+pscaleValue n v = BF.pscaleValue # n # v
+
 -- | Returns the currency symbols of a value, in ascending order. Includes the
 -- empty symbol of lovelace if the value holds any.
 --
@@ -221,16 +323,6 @@ pdropPolicies symbols v = BF.pdropPolicies # punsafeCoerce symbols # v
 -- @since 2.0.0
 passetCount :: Term PBValue -> Term PNatural
 passetCount v = BF.passetCount # v
-
--- | Returns a value as a map from each currency symbol to the amounts of its
--- tokens. Both levels are sorted by key, and no amount is zero.
---
--- Corresponds to Plinth's
--- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:getValue getValue>.
---
--- @since 2.0.0
-pvalueToMap :: Term PBValue -> Term (PMapData PCurrencySymbol (PMapData PTokenName PInteger))
-pvalueToMap v = pfromData $ punsafeCoerce $ ptoData v
 
 -- Construction
 
@@ -296,3 +388,97 @@ psetLovelace = pinsertCoin padaSymbol padaToken
 -- @since 2.0.0
 pwithoutLovelace :: Term PBValue -> Term PBValue
 pwithoutLovelace = psetLovelace (pconstant 0)
+
+-- Conversion
+
+-- | Converts a builtin value into a 'PValue'. Takes time linear in the size of
+-- the value.
+--
+-- @since 2.0.0
+ptoValue :: Term PBValue -> Term PValue
+ptoValue v = punsafeCoerce $ BF.pvalueData # v
+
+-- | Converts a 'PValue' into a builtin value. Takes time linear in the size of
+-- the value.
+--
+-- @since 2.0.0
+pfromValue :: Term PValue -> Term PBValue
+pfromValue v = BF.punValueData # pfundamental v
+
+-- | Turns a map into a 'PValue' without checking the guarantees. Functions on
+-- a 'PValue' that breaks them may return wrong results or fail.
+--
+-- @since 2.0.0
+punsafeValue :: Term (PMapData PCurrencySymbol (PMapData PTokenName PInteger)) -> Term PValue
+punsafeValue m = punsafeSecondary $ pfundamental m
+
+-- Iteration
+
+-- | Folds over the tokens of a value from the right, in ascending order of
+-- currency symbol and then token name.
+--
+-- @since 2.0.0
+pfoldrValue ::
+  forall (b :: Type).
+  (PlutarchType b) =>
+  (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term b -> Term b) ->
+  Term b ->
+  Term PValue ->
+  Term b
+pfoldrValue f acc v = pmatch v $ \(PValue m) ->
+  pfoldrMapWithKey (\symbol tokens policyAcc -> pfoldrMapWithKey (f symbol) policyAcc tokens) acc m
+
+-- | Checks whether any token of a value satisfies the predicate. Stops at the
+-- first one that does.
+--
+-- @since 2.0.0
+panyValue ::
+  (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
+  Term PValue ->
+  Term PBool
+panyValue p v = pmatch v $ \(PValue m) ->
+  panyMapWithKey (panyMapWithKey . p) m
+
+-- | Checks whether every token of a value satisfies the predicate. Stops at the
+-- first one that doesn't.
+--
+-- @since 2.0.0
+pallValue ::
+  (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
+  Term PValue ->
+  Term PBool
+pallValue p v = pmatch v $ \(PValue m) ->
+  pallMapWithKey (pallMapWithKey . p) m
+
+-- | Keeps only the tokens of a value that satisfy the predicate.
+--
+-- @since 2.0.0
+pfilterValue ::
+  (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
+  Term PValue ->
+  Term PValue
+pfilterValue p v = pmatch v $ \(PValue m) -> pmatch m $ \(PMapData policies) ->
+  punsafeValue . pcon . PMapData $ go # policies
+  where
+    go = pfix $ \self -> plam' $ \policies -> pmatch policies $ \case
+      -- Builtin lists are typed, so we return the input's own empty list
+      -- rather than constructing one.
+      PBNil -> policies
+      PBCons policy rest -> pmatch policy $ \(PBPair symbol tokens) ->
+        let kept = pfilterMapWithKey (p $ pfromData symbol) (pfromData tokens)
+         in pif
+              (pnullMap kept)
+              -- Drop currency symbols left without tokens.
+              (self # rest)
+              (pcons (pcon $ PBPair symbol $ ptoData kept) (self # rest))
+
+-- | Returns the amounts of the tokens under the currency symbol, sorted by
+-- token name. Returns an empty map if the value holds none.
+--
+-- @since 2.0.0
+ppolicyTokens ::
+  Term PCurrencySymbol ->
+  Term PValue ->
+  Term (PMapData PTokenName PInteger)
+ppolicyTokens symbol v = pmatch v $ \(PValue m) ->
+  pfromMaybe pemptyMap $ plookupMap (ptoData symbol) m

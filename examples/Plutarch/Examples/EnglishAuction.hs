@@ -196,7 +196,7 @@ pcheckBid ownCredential outputs range ownInput datum bid =
         pands
           [ passert (pmessage WrongContinuingDatum) $ continuingDatum #== expectedDatum,
             passert (pmessage WrongContinuingValue) $
-              pvalueContains # poutputValue continuing # expectedValue previous
+              pvalueContains (poutputValue continuing) (expectedValue previous)
           ]
    in pands
         [ passert (pmessage BidAfterDeadline) $ pafter deadline range,
@@ -230,7 +230,7 @@ pcheckClose outputs range ownInput datum =
           pmatch (datum ^. inTerm #phighestBid % re pencoded) $ \case
             PNothingData ->
               passert (pmessage LotNotReturnedToSeller) $
-                pvalueContains # pvaluePaidToAddress seller outputs # lot
+                pvalueContains (pvaluePaidToAddress seller outputs) lot
             PJustData winningBid ->
               let winning = pfromData winningBid
                   amount = winning ^. inTerm #pamount % re pencoded
@@ -239,7 +239,7 @@ pcheckClose outputs range ownInput datum =
                in pands
                     [ passert (pmessage SellerNotPaid) $ amount #<= paidToSeller,
                       passert (pmessage LotNotPaidToWinner) $
-                        pvalueContains # pvaluePaidToAddress winner outputs # lot
+                        pvalueContains (pvaluePaidToAddress winner outputs) lot
                     ]
         ]
 

@@ -565,19 +565,12 @@ plookupCoin ::
   Term (PByteString :~> PByteString :~> PBValue :~> PInteger)
 plookupCoin = punsafeBuiltin PLC.LookupCoin
 
--- | Merges two values, adding the amounts of tokens present in both. Tokens
--- whose amounts sum to zero are removed.
---
--- @since 2.0.0
+-- | @since 2.0.0
 punionValue ::
   Term (PBValue :~> PBValue :~> PBValue)
 punionValue = punsafeBuiltin PLC.UnionValue
 
--- | Checks whether the first value holds at least the amount of every token in
--- the second. Fails if either value has a negative amount, such as the burns
--- in a transaction's mint.
---
--- @since 2.0.0
+-- | @since 2.0.0
 pvalueContains ::
   Term (PBValue :~> PBValue :~> PBool)
 pvalueContains = punsafeBuiltin PLC.ValueContains
@@ -592,10 +585,7 @@ punValueData ::
   Term (PData :~> PBValue)
 punValueData = punsafeBuiltin PLC.UnValueData
 
--- | Multiplies every amount in a value by the given factor. Tokens whose
--- amounts become zero are removed.
---
--- @since 2.0.0
+-- | @since 2.0.0
 pscaleValue ::
   Term (PInteger :~> PBValue :~> PBValue)
 pscaleValue = punsafeBuiltin PLC.ScaleValue

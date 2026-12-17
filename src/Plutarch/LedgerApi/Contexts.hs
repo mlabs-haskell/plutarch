@@ -63,16 +63,16 @@ import Optics.Core (re, (%), (^.))
 import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
 import Plutarch.LedgerApi.Address (PAccountId, PAddress)
-import Plutarch.LedgerApi.AssocMap (PMapData, pfindKey, plookup)
+import Plutarch.LedgerApi.AssocMap (PMapData, pfindKeyMap, plookupMap)
 import Plutarch.LedgerApi.Credential (PCredential, PPubKeyHash, PScriptHash, ppubKeyCredentialData)
 import Plutarch.LedgerApi.MaybeData (PMaybeData, pisNothingData, pmaybeDataToMaybe)
 import Plutarch.LedgerApi.Ratio (PRationalData)
 import Plutarch.LedgerApi.Time (PPosixTimeRange)
 import Plutarch.LedgerApi.Tx (PDatum, PDatumHash, PRedeemer, PTxId, PTxOut, PTxOutRef)
-import Plutarch.LedgerApi.Value (PCurrencySymbol, PLovelace, pemptyValue)
+import Plutarch.LedgerApi.Value (PCurrencySymbol, PLovelace, pemptyValue, punionValue)
 import Plutarch.Prelude.List (pelem, pfilter, pfind, pfindIndices, pfoldr)
 import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pisNothing, pjust, pnothing)
-import Plutarch.Primitive.BuiltinFun (pappendString, punionValue)
+import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.CanData (PCanData (pfromData), pencoded)
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.Con (inTerm, pcon)
@@ -754,7 +754,7 @@ pvaluePaidTo p = pfoldr step pemptyValue
   where
     step = plam2 $ \outData acc ->
       let outVal = pfromData outData ^. inTerm #ptxOutValue % re pencoded
-       in pif (p # outData) (punionValue # outVal # acc) acc
+       in pif (p # outData) (punionValue outVal acc) acc
 
 -- | Returns the total value paid to a credential, across all outputs whose
 -- payment credential is the given one.
@@ -792,7 +792,7 @@ pvalueSpent txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #pinputs % re pe
   where
     step = plam2 $ \inData acc ->
       let inVal = pfromData inData ^. inTerm #presolved % re pencoded % inTerm #ptxOutValue % re pencoded
-       in punionValue # inVal # acc
+       in punionValue inVal acc
 
 -- | Returns the total value of the transaction's outputs.
 --
@@ -805,7 +805,7 @@ pvalueProduced txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #poutputs % r
   where
     step = plam2 $ \outData acc ->
       let outVal = pfromData outData ^. inTerm #ptxOutValue % re pencoded
-       in punionValue # outVal # acc
+       in punionValue outVal acc
 
 -- | Finds the only output satisfying the predicate. Returns 'PNothing' if there
 -- is no such output, or more than one.
@@ -951,7 +951,7 @@ pguardingTopTxInfo ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \ca
 --
 -- @since 2.0.0
 pfindDatum :: Term (PAsData PDatumHash) -> Term PTxInfo -> Term (PMaybe PDatum)
-pfindDatum hash txInfo = plookup hash $ txInfo ^. inTerm #pdata % re pencoded
+pfindDatum hash txInfo = plookupMap hash $ txInfo ^. inTerm #pdata % re pencoded
 
 -- | Finds the hash of the given datum among the transaction's datums. Returns
 -- 'PNothing' if not present.
@@ -964,7 +964,7 @@ pfindDatum hash txInfo = plookup hash $ txInfo ^. inTerm #pdata % re pencoded
 --
 -- @since 2.0.0
 pfindDatumHash :: Term (PAsData PDatum) -> Term PTxInfo -> Term (PMaybe PDatumHash)
-pfindDatumHash datum txInfo = pfindKey datum $ txInfo ^. inTerm #pdata % re pencoded
+pfindDatumHash datum txInfo = pfindKeyMap datum $ txInfo ^. inTerm #pdata % re pencoded
 
 -- Helpers
 
