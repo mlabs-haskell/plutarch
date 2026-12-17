@@ -79,7 +79,7 @@ import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.Eq ((#==))
-import Plutarch.Primitive.Function (plam1, plam2)
+import Plutarch.Primitive.Function (plam1)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableData (PLiftableData),
@@ -726,7 +726,7 @@ pfindInputByOutRef ::
   Term (PBList (PAsData PTxInInfo)) ->
   Term (PMaybe PTxInInfo)
 pfindInputByOutRef ref inputs =
-  pmatch (pfind (plam1 $ \i -> pfromData i ^. inTerm #poutRef #== ref) inputs) $ \case
+  pmatch (pfind (\i -> pfromData i ^. inTerm #poutRef #== ref) inputs) $ \case
     PJust i -> pjust (pfromData i)
     PNothing -> pnothing
 
@@ -747,14 +747,14 @@ pfindOwnInput ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
 --
 -- @since 2.0.0
 pvaluePaidTo ::
-  Term (PAsData PTxOut :~> PBool) ->
+  (Term (PAsData PTxOut) -> Term PBool) ->
   Term (PBList (PAsData PTxOut)) ->
   Term PBValue
 pvaluePaidTo p = pfoldr step pemptyValue
   where
-    step = plam2 $ \outData acc ->
+    step outData acc =
       let outVal = pfromData outData ^. inTerm #ptxOutValue % re pencoded
-       in pif (p # outData) (punionValue outVal acc) acc
+       in pif (p outData) (punionValue outVal acc) acc
 
 -- | Returns the total value paid to a credential, across all outputs whose
 -- payment credential is the given one.
@@ -790,7 +790,7 @@ pvaluePaidToAddress addr = pvaluePaidTo (toAddress addr)
 pvalueSpent :: Term PTxInfo -> Term PBValue
 pvalueSpent txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #pinputs % re pencoded
   where
-    step = plam2 $ \inData acc ->
+    step inData acc =
       let inVal = pfromData inData ^. inTerm #presolved % re pencoded % inTerm #ptxOutValue % re pencoded
        in punionValue inVal acc
 
@@ -803,7 +803,7 @@ pvalueSpent txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #pinputs % re pe
 pvalueProduced :: Term PTxInfo -> Term PBValue
 pvalueProduced txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #poutputs % re pencoded
   where
-    step = plam2 $ \outData acc ->
+    step outData acc =
       let outVal = pfromData outData ^. inTerm #ptxOutValue % re pencoded
        in punionValue outVal acc
 
@@ -812,18 +812,20 @@ pvalueProduced txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #poutputs % r
 --
 -- @since 2.0.0
 psingleOutputTo ::
-  Term (PAsData PTxOut :~> PBool) ->
+  (Term (PAsData PTxOut) -> Term PBool) ->
   Term (PBList (PAsData PTxOut)) ->
   Term (PMaybe PTxOut)
 psingleOutputTo p outputs = go # outputs
   where
+    -- Used twice below, so we pass it as one shared lambda.
+    f = plam1 p
     go :: Term (PBList (PAsData PTxOut) :~> PMaybe PTxOut)
     go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> pnothing
       PBCons outData rest ->
         pif
-          (p # outData)
-          (pif (pisNothing $ pfind p rest) (pjust $ pfromData outData) pnothing)
+          (f # outData)
+          (pif (pisNothing $ pfind (f #) rest) (pjust $ pfromData outData) pnothing)
           (self # rest)
 
 -- | Finds the only output whose payment credential is the given one. Returns
@@ -969,11 +971,11 @@ pfindDatumHash datum txInfo = pfindKeyMap datum $ txInfo ^. inTerm #pdata % re p
 -- Helpers
 
 -- Whether an output's payment credential is the given one.
-toCredential :: Term (PAsData PCredential) -> Term (PAsData PTxOut :~> PBool)
-toCredential cred = plam1 $ \outData ->
+toCredential :: Term (PAsData PCredential) -> Term (PAsData PTxOut) -> Term PBool
+toCredential cred outData =
   let outCred = pfromData outData ^. inTerm #ptxOutAddress % re pencoded % inTerm #paddressCredential
    in outCred #== cred
 
 -- Whether an output's address is exactly the given one.
-toAddress :: Term (PAsData PAddress) -> Term (PAsData PTxOut :~> PBool)
-toAddress addr = plam1 $ \outData -> pfromData outData ^. inTerm #ptxOutAddress #== addr
+toAddress :: Term (PAsData PAddress) -> Term (PAsData PTxOut) -> Term PBool
+toAddress addr outData = pfromData outData ^. inTerm #ptxOutAddress #== addr

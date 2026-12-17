@@ -172,3 +172,4 @@ testing
 /sources/
 /.claude/
 *.diff
+/aiken/

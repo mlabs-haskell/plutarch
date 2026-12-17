@@ -255,5 +255,5 @@ poutputValue o = o ^. inTerm #ptxOutValue % re pencoded
 
 -- Counts the inputs that spend outputs locked by the given credential.
 pcountInputsAt :: Term (PAsData PCredential) -> Term (PBList (PAsData PTxInInfo)) -> Term PNatural
-pcountInputsAt cred = pcount $ plam1 $ \i ->
+pcountInputsAt cred = pcount $ \i ->
   poutputCredential (pfromData i ^. inTerm #presolved % re pencoded) #== cred

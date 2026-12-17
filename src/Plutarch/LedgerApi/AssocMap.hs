@@ -31,7 +31,6 @@ import Plutarch.Primitive.Composite (PBList (PBCons, PBNil), PBPair (PBPair))
 import Plutarch.Primitive.Con (PCon (pcon'), pcon)
 import Plutarch.Primitive.Debug (PDebug (pdebug), pshow)
 import Plutarch.Primitive.Eq ((#==))
-import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell),
     PLiftableData (PLiftableData),
@@ -180,7 +179,7 @@ plookupMap ::
   Term (PMapData k v) ->
   Term (PMaybe v)
 plookupMap key m = pmatch m $ \(PMapData entries) ->
-  pmatch (pfind (plam1 $ \entry -> pmatch entry $ \(PBPair k _) -> k #== key) entries) $ \case
+  pmatch (pfind (\entry -> pmatch entry $ \(PBPair k _) -> k #== key) entries) $ \case
     PJust entry -> pmatch entry $ \(PBPair _ v) -> pjust $ pfromData v
     PNothing -> pnothing
 
@@ -195,7 +194,7 @@ pfindKeyMap ::
   Term (PMapData k v) ->
   Term (PMaybe k)
 pfindKeyMap value m = pmatch m $ \(PMapData entries) ->
-  pmatch (pfind (plam1 $ \entry -> pmatch entry $ \(PBPair _ v) -> v #== value) entries) $ \case
+  pmatch (pfind (\entry -> pmatch entry $ \(PBPair _ v) -> v #== value) entries) $ \case
     PJust entry -> pmatch entry $ \(PBPair k _) -> pjust $ pfromData k
     PNothing -> pnothing
 
@@ -213,7 +212,7 @@ pfoldrMapWithKey ::
   Term (PMapData k v) ->
   Term b
 pfoldrMapWithKey f acc m = pmatch m $ \(PMapData entries) ->
-  pfoldr (plam2 $ \entry acc' -> withEntry entry $ \k v -> f k v acc') acc entries
+  pfoldr (\entry acc' -> withEntry entry $ \k v -> f k v acc') acc entries
 
 -- | Checks whether any entry of a map satisfies the predicate. Stops at the
 -- first one that does.
@@ -226,7 +225,7 @@ panyMapWithKey ::
   Term (PMapData k v) ->
   Term PBool
 panyMapWithKey p m = pmatch m $ \(PMapData entries) ->
-  pany (plam1 $ \entry -> withEntry entry p) entries
+  pany (`withEntry` p) entries
 
 -- | Checks whether every entry of a map satisfies the predicate. Stops at the
 -- first one that doesn't.
@@ -239,7 +238,7 @@ pallMapWithKey ::
   Term (PMapData k v) ->
   Term PBool
 pallMapWithKey p m = pmatch m $ \(PMapData entries) ->
-  pall (plam1 $ \entry -> withEntry entry p) entries
+  pall (`withEntry` p) entries
 
 -- | Keeps only the entries of a map that satisfy the predicate.
 --
@@ -251,7 +250,7 @@ pfilterMapWithKey ::
   Term (PMapData k v) ->
   Term (PMapData k v)
 pfilterMapWithKey p m = pmatch m $ \(PMapData entries) ->
-  pcon . PMapData $ pfilter (plam1 $ \entry -> withEntry entry p) entries
+  pcon . PMapData $ pfilter (`withEntry` p) entries
 
 -- Helpers
 

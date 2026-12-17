@@ -32,6 +32,7 @@ import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.DerivedFun qualified as DF
 import Plutarch.Primitive.Eq (PEq, (#==))
+import Plutarch.Primitive.Function (plam1)
 import Plutarch.Primitive.Liftable (PLiftable, pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation
@@ -79,14 +80,14 @@ pnull xs = BF.pnullList # xs
 pcount ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (a :~> S.PBool) ->
+  (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term S.PNatural
 pcount p =
   pfoldr
-    ( plam' $ \x -> plam' $ \acc ->
+    ( \x acc ->
         pif
-          (p # x)
+          (p x)
           (punsafeSecondary $ BF.paddInteger # pfundamental acc # pconstant 1)
           acc
     )
@@ -96,7 +97,7 @@ pcount p =
 pfind ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (a :~> S.PBool) ->
+  (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PMaybe a)
 pfind p ell = go # ell
@@ -106,7 +107,7 @@ pfind p ell = go # ell
       PBNil -> pnothing
       PBCons x xs' ->
         pif
-          (p # x)
+          (p x)
           (pjust x)
           (self # xs')
 
@@ -120,7 +121,7 @@ pfind p ell = go # ell
 pfindIndices ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (a :~> S.PBool) ->
+  (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PBList S.PNatural)
 pfindIndices p ell = go # pconstant 0 # ell
@@ -130,7 +131,7 @@ pfindIndices p ell = go # pconstant 0 # ell
       PBNil -> pconstant []
       PBCons x xs' ->
         let rest = self # (BF.paddInteger # ix # pconstant 1) # xs'
-         in pif (p # x) (BF.pmkCons # punsafeSecondary ix # rest) rest
+         in pif (p x) (BF.pmkCons # punsafeSecondary ix # rest) rest
 
 -- | Keeps the elements that satisfy the predicate, in their original order.
 --
@@ -138,7 +139,7 @@ pfindIndices p ell = go # pconstant 0 # ell
 pfilter ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (a :~> S.PBool) ->
+  (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PBList a)
 pfilter p ell = go # ell
@@ -150,7 +151,7 @@ pfilter p ell = go # ell
       PBNil -> xs
       PBCons x xs' ->
         pif
-          (p # x)
+          (p x)
           (BF.pmkCons # x #$ self # xs')
           (self # xs')
 
@@ -161,7 +162,7 @@ pfilter p ell = go # ell
 pany ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (a :~> S.PBool) ->
+  (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term S.PBool
 pany p ell = go # ell
@@ -169,7 +170,7 @@ pany p ell = go # ell
     go :: Term (PBList a :~> S.PBool)
     go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> DF.pfalse
-      PBCons x xs' -> pif (p # x) DF.ptrue (self # xs')
+      PBCons x xs' -> pif (p x) DF.ptrue (self # xs')
 
 -- | Checks whether all elements satisfy the predicate. Stops at the first one
 -- that doesn't.
@@ -178,7 +179,7 @@ pany p ell = go # ell
 pall ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (a :~> S.PBool) ->
+  (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term S.PBool
 pall p ell = go # ell
@@ -186,7 +187,7 @@ pall p ell = go # ell
     go :: Term (PBList a :~> S.PBool)
     go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> DF.ptrue
-      PBCons x xs' -> pif (p # x) (self # xs') DF.pfalse
+      PBCons x xs' -> pif (p x) (self # xs') DF.pfalse
 
 -- | Checks whether the element is in the list.
 --
@@ -197,7 +198,7 @@ pelem ::
   Term a ->
   Term (PBList a) ->
   Term S.PBool
-pelem x = pany $ plam' (#== x)
+pelem x = pany (#== x)
 
 -- | @since 2.0.0
 pindex ::
@@ -223,13 +224,13 @@ plength ::
   (PlutarchType a) =>
   Term (PBList a) ->
   Term S.PNatural
-plength = punsafeSecondary . pfoldr (plam' $ \_ -> BF.paddInteger # pconstant 1) (pconstant 0)
+plength = punsafeSecondary . pfoldr (\_ acc -> BF.paddInteger # pconstant 1 # acc) (pconstant 0)
 
 -- | @since 2.0.0
 pfoldr ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term (a :~> b :~> b) ->
+  (Term a -> Term b -> Term b) ->
   Term b ->
   Term (PBList a) ->
   Term b
@@ -238,13 +239,13 @@ pfoldr f acc xs = go # xs
     go :: Term (PBList a :~> b)
     go = pfix $ \self -> plam' $ \ell -> pmatch ell $ \case
       PBNil -> acc
-      PBCons h t -> f # h #$ self # t
+      PBCons h t -> plam1 (f h) #$ self # t
 
 -- | @since 2.0.0
 pfoldl ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term (b :~> a :~> b) ->
+  (Term b -> Term a -> Term b) ->
   Term b ->
   Term (PBList a) ->
   Term b
@@ -253,7 +254,7 @@ pfoldl f acc xs = go # acc # xs
     go :: Term (b :~> PBList a :~> b)
     go = pfix $ \self -> plam' $ \acc' -> plam' $ \ell -> pmatch ell $ \case
       PBNil -> acc'
-      PBCons h t -> self # (f # acc' # h) # t
+      PBCons h t -> self # f acc' h # t
 
 -- | Retrieves the element at the given (zero-indexed) position in the 'PBList'
 -- argument. This involves only two builtin calls, which makes this more
