@@ -51,17 +51,17 @@ import Data.Coerce (coerce)
 import Data.Kind (Type)
 import Plutarch.Backend.Term (Term)
 import Plutarch.LedgerApi.AssocMap
-  ( PMapData (PMapData),
+  ( PMapData,
     pallMapWithKey,
     panyMapWithKey,
     pemptyMap,
     pfilterMapWithKey,
     pfoldrMapWithKey,
     plookupMap,
+    pmapMaybeMapWithKey,
     pnullMap,
   )
-import Plutarch.Prelude.List (pcons)
-import Plutarch.Prelude.Maybe (pfromMaybe)
+import Plutarch.Prelude.Maybe (pfromMaybe, pjust, pnothing)
 import Plutarch.Primitive.Additive
   ( PAdditiveGroup,
     PAdditiveMonoid,
@@ -69,12 +69,12 @@ import Plutarch.Primitive.Additive
   )
 import Plutarch.Primitive.BuiltinFun (plengthOfByteString, punBData)
 import Plutarch.Primitive.BuiltinFun qualified as BF
-import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData))
-import Plutarch.Primitive.Composite (PBList (PBCons, PBNil), PBPair (PBPair))
-import Plutarch.Primitive.Con (pcon)
+import Plutarch.Primitive.CanData (PCanData (ptoData))
+import Plutarch.Primitive.Composite (PBList)
 import Plutarch.Primitive.Debug (PDebug)
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.Eq (PEq, (#==))
+import Plutarch.Primitive.Function (plam1)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PlutusRepresentable (AsPlutus, haskToRepr, reprToHask),
@@ -90,7 +90,7 @@ import Plutarch.Primitive.Representation
     (#),
   )
 import Plutarch.Primitive.Singular (PBValue, PBool, PByteString, PData, PInteger, PNatural)
-import Plutarch.Primitive.Term (perror, pfix, plam', punsafeCoerce)
+import Plutarch.Primitive.Term (perror, punsafeCoerce)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
   )
@@ -457,20 +457,12 @@ pfilterValue ::
   (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
   Term PValue ->
   Term PValue
-pfilterValue p v = pmatch v $ \(PValue m) -> pmatch m $ \(PMapData policies) ->
-  punsafeValue . pcon . PMapData $ go # policies
+pfilterValue p v = pmatch v $ \(PValue m) -> punsafeValue $ pmapMaybeMapWithKey keep m
   where
-    go = pfix $ \self -> plam' $ \policies -> pmatch policies $ \case
-      -- Builtin lists are typed, so we return the input's own empty list
-      -- rather than constructing one.
-      PBNil -> policies
-      PBCons policy rest -> pmatch policy $ \(PBPair symbol tokens) ->
-        let kept = pfilterMapWithKey (p $ pfromData symbol) (pfromData tokens)
-         in pif
-              (pnullMap kept)
-              -- Drop currency symbols left without tokens.
-              (self # rest)
-              (pcons (pcon $ PBPair symbol $ ptoData kept) (self # rest))
+    -- Filters the tokens of a currency symbol, and drops the symbol if none
+    -- are left. The filtered tokens are bound once, as they are used twice.
+    keep symbol tokens =
+      plam1 (\kept -> pif (pnullMap kept) pnothing (pjust kept)) # pfilterMapWithKey (p symbol) tokens
 
 -- | Returns the amounts of the tokens under the currency symbol, sorted by
 -- token name. Returns an empty map if the value holds none.
