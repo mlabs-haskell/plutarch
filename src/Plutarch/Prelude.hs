@@ -389,6 +389,25 @@ module Plutarch.Prelude
     Contexts.pfindDatumHash,
     Tx.pinlineDatum,
 
+    -- ** Validator
+    Validator.PHandlers (..),
+    Validator.pdefaultHandlers,
+    Validator.PMintHandler,
+    Validator.PSpendHandler,
+    Validator.PWithdrawHandler,
+    Validator.PCertifyHandler,
+    Validator.PVoteHandler,
+    Validator.PProposeHandler,
+    Validator.PGuardHandler,
+    Validator.pminting,
+    Validator.pspending,
+    Validator.pwithdrawing,
+    Validator.pcertifying,
+    Validator.pvoting,
+    Validator.pproposing,
+    Validator.pguarding,
+    Validator.pvalidator,
+
     -- * Optics
     CanData.pencoded,
     CanData.pforgetData,
@@ -412,6 +431,7 @@ import Plutarch.LedgerApi.MaybeData qualified as MaybeData
 import Plutarch.LedgerApi.Ratio qualified as RatioData
 import Plutarch.LedgerApi.Time qualified as Time
 import Plutarch.LedgerApi.Tx qualified as Tx
+import Plutarch.LedgerApi.Validator qualified as Validator
 import Plutarch.LedgerApi.Value qualified as Value
 import Plutarch.Prelude.List qualified as List
 import Plutarch.Prelude.Maybe qualified as Maybe
