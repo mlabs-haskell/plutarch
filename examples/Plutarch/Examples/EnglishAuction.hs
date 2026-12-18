@@ -45,7 +45,6 @@ import Data.Text (Text)
 import Optics.Core (re, (%), (&), (.~), (^.))
 import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Prelude
-import Plutarch.Unsafe (punsafeCoerce)
 
 -- Types
 
@@ -103,7 +102,6 @@ data AuctionError
   | LotNotReturnedToSeller
   | SellerNotPaid
   | LotNotPaidToWinner
-  | Unreachable
   deriving stock (Eq, Show, Enum, Bounded)
 
 -- | Returns the message traced for an error.
@@ -125,7 +123,6 @@ auctionErrorMessage = \case
   LotNotReturnedToSeller -> "lot not returned to seller"
   SellerNotPaid -> "seller not paid"
   LotNotPaidToWinner -> "lot not paid to winner"
-  Unreachable -> "unreachable: auction checks returned false"
 
 -- Returns the traced message of an error as a term.
 pmessage :: AuctionError -> Term PString
@@ -133,41 +130,38 @@ pmessage = pconstant . auctionErrorMessage
 
 -- Validator
 
--- | The auction validator: returns unit if 'pauctionCheck' holds, and fails
--- otherwise.
---
--- The context is decoded without validation, as it comes from the ledger.
+-- | The auction validator: handles spending with 'pauctionSpend', and fails for
+-- any other script purpose.
 pauctionValidator :: Term (PData :~> PUnit)
-pauctionValidator = plam1 $ \ctx ->
-  pif
-    (pauctionCheck $ pfromData $ punsafeCoerce ctx)
-    punit
-    (pfail $ pmessage Unreachable)
+pauctionValidator =
+  pvalidator
+    pdefaultHandlers
+      { pspend = pspending pauctionSpend,
+        pelse = \_ -> pfail $ pmessage NotSpendingScript
+      }
 
-pauctionCheck :: Term PScriptContext -> Term PBool
-pauctionCheck ctx =
+pauctionSpend ::
+  Term (PMaybeData PAuctionDatum) ->
+  Term PAuctionRedeemer ->
+  Term (PAsData PTxOutRef) ->
+  Term PScriptContext ->
+  Term PBool
+pauctionSpend mDatum action outRef ctx =
   let txInfo = ctx ^. inTerm #ptxInfo % re pencoded
       inputs = txInfo ^. inTerm #pinputs % re pencoded
       outputs = txInfo ^. inTerm #poutputs % re pencoded
       range = txInfo ^. inTerm #pvalidRange % re pencoded
       ownCredential = pscriptCredentialData $ ctx ^. inTerm #pscriptHash
-      action = pmatch (ctx ^. inTerm #predeemer % re pencoded) $ \(PRedeemer r) ->
-        pfromData $ pvalidateData @PAuctionRedeemer r
-   in pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
-        PSpendingScript outRef mDatum ->
-          pmatch (pfromData $ passertMaybeData (pmessage NoDatum) $ pfromData mDatum) $ \(PDatum rawDatum) ->
-            let ownInputInfo =
-                  passertMaybe (pmessage OwnInputNotFound) $ pfindInputByOutRef outRef inputs
-                ownInput = ownInputInfo ^. inTerm #presolved % re pencoded
-                datum = pfromData $ pvalidateData @PAuctionDatum rawDatum
-             in pands
-                  [ passert (pmessage NotSingleScriptInput) $
-                      pcountInputsAt ownCredential inputs #== pconstant 1,
-                    pmatch action $ \case
-                      PMakeBid bid -> pcheckBid ownCredential outputs range ownInput datum bid
-                      PClose -> pcheckClose outputs range ownInput datum
-                  ]
-        _ -> pfail $ pmessage NotSpendingScript
+      datum = pfromData $ passertMaybeData (pmessage NoDatum) mDatum
+      ownInputInfo = passertMaybe (pmessage OwnInputNotFound) $ pfindInputByOutRef outRef inputs
+      ownInput = ownInputInfo ^. inTerm #presolved % re pencoded
+   in pands
+        [ passert (pmessage NotSingleScriptInput) $
+            pcountInputsAt ownCredential inputs #== pconstant 1,
+          pmatch action $ \case
+            PMakeBid bid -> pcheckBid ownCredential outputs range ownInput datum bid
+            PClose -> pcheckClose outputs range ownInput datum
+        ]
 
 pcheckBid ::
   Term (PAsData PCredential) ->
