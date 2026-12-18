@@ -19,6 +19,15 @@ module Plutarch.LedgerApi.Value
     pdropPolicies,
     passetCount,
 
+    -- * Query
+    pisZeroValue,
+
+    -- * Comparison
+    pgeqValue,
+    pleqValue,
+    pgtValue,
+    pltValue,
+
     -- * Construction
     pemptyValue,
     padaSymbol,
@@ -72,9 +81,9 @@ import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Primitive.CanData (PCanData (ptoData))
 import Plutarch.Primitive.Composite (PBList)
 import Plutarch.Primitive.Debug (PDebug)
-import Plutarch.Primitive.DerivedFun (pif)
+import Plutarch.Primitive.DerivedFun (pand, pif, pnot)
 import Plutarch.Primitive.Eq (PEq, (#==))
-import Plutarch.Primitive.Function (plam1)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PlutusRepresentable (AsPlutus, haskToRepr, reprToHask),
@@ -323,6 +332,73 @@ pdropPolicies symbols v = BF.pdropPolicies # punsafeCoerce symbols # v
 -- @since 2.0.0
 passetCount :: Term PBValue -> Term PNatural
 passetCount v = BF.passetCount # v
+
+-- Query
+
+-- | Checks whether a value holds no tokens.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:isZero isZero>.
+--
+-- @since 2.0.0
+pisZeroValue :: Term PBValue -> Term PBool
+pisZeroValue v = passetCount v #== pconstant 0
+
+-- Comparison
+
+-- | Checks whether the first value holds at least the amount of every token in
+-- the second, with a token missing from a value counting as zero. Unlike
+-- 'pvalueContains', this works with negative amounts. For values without
+-- negative amounts, prefer 'pvalueContains', which is a single builtin.
+--
+-- This checks that the difference of the values has no negative amount, so it
+-- fails if an amount of the difference is out of the range
+-- @[-2^127, 2^127 - 1]@, or if the difference holds more than 40,000 tokens.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:geq geq>.
+--
+-- @since 2.0.0
+pgeqValue :: Term PBValue -> Term PBValue -> Term PBool
+pgeqValue l r =
+  pallValue (\_ _ n -> pconstant 0 #<= n) . ptoValue $ punionValue l (pscaleValue (pconstant (-1)) r)
+
+-- | Checks whether the first value holds at most the amount of every token in
+-- the second, with a token missing from a value counting as zero. Fails in the
+-- same cases as 'pgeqValue'.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:leq leq>.
+--
+-- @since 2.0.0
+pleqValue :: Term PBValue -> Term PBValue -> Term PBool
+pleqValue l r = pgeqValue r l
+
+-- | Checks whether the first value is greater than or equal to the second, as
+-- in 'pgeqValue', and differs from it. This is not a pointwise comparison: a
+-- token can have the same amount in both. Fails in the same cases as
+-- 'pgeqValue'.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:gt gt>.
+--
+-- @since 2.0.0
+pgtValue :: Term PBValue -> Term PBValue -> Term PBool
+pgtValue l r =
+  -- Both values are used twice, so we bind them once.
+  plam2 (\l' r' -> pand (pgeqValue l' r') (pnot $ l' #== r')) # l # r
+
+-- | Checks whether the first value is less than or equal to the second, as in
+-- 'pleqValue', and differs from it. This is not a pointwise comparison: a
+-- token can have the same amount in both. Fails in the same cases as
+-- 'pgeqValue'.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:lt lt>.
+--
+-- @since 2.0.0
+pltValue :: Term PBValue -> Term PBValue -> Term PBool
+pltValue l r = pgtValue r l
 
 -- Construction
 
