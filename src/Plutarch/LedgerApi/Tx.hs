@@ -1,6 +1,7 @@
 {-# LANGUAGE ConstraintKinds #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -15,20 +16,25 @@ module Plutarch.LedgerApi.Tx
     POutputDatum (..),
     PTxOut (..),
     PRedeemer (..),
+
+    -- * Functions
+    pinlineDatum,
   )
 where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Coerce (coerce)
+import Optics.Core (re, (%), (^.))
 import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
 import Plutarch.LedgerApi.Address (PAddress)
 import Plutarch.LedgerApi.Credential (PScriptHash)
 import Plutarch.LedgerApi.MaybeData (PMaybeData)
+import Plutarch.Prelude.Maybe (PMaybe, pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun (pappendString, plengthOfByteString)
-import Plutarch.Primitive.CanData (PCanData, pfromData)
-import Plutarch.Primitive.Con (pcon)
+import Plutarch.Primitive.CanData (PCanData, pencoded, pfromData)
+import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.Eq ((#==))
@@ -250,3 +256,14 @@ deriving via
   (PLiftableDataList PTxOut PLA.TxOut)
   instance
     PLiftable PTxOut
+
+-- Functions
+
+-- | Returns the inline datum of an output. Returns 'PNothing' if the output
+-- has no datum or only a datum hash.
+--
+-- @since 2.0.0
+pinlineDatum :: Term PTxOut -> Term (PMaybe PDatum)
+pinlineDatum o = pmatch (o ^. inTerm #ptxOutDatum % re pencoded) $ \case
+  POutputDatum d -> pjust (pfromData d)
+  _ -> pnothing

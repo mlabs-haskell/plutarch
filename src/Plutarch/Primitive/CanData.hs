@@ -4,6 +4,7 @@
 module Plutarch.Primitive.CanData
   ( PCanData (..),
     pencoded,
+    pforgetData,
   )
 where
 
@@ -179,3 +180,13 @@ pencoded ::
   (PCanData a) =>
   Iso' (Term a) (Term (PAsData a))
 pencoded = iso ptoData pfromData
+
+-- | Forgets the type of a @Data@-encoded value. A safe alternative to
+-- 'punsafeCoerce' for this direction.
+--
+-- @since 2.0.0
+pforgetData ::
+  forall (a :: Type).
+  Term (PAsData a) ->
+  Term PData
+pforgetData = punsafeCoerce

@@ -3,6 +3,7 @@
 -- | @since 2.0.0
 module Plutarch.Primitive.Singular
   ( (:~>),
+    PUnit,
     PBool,
     PInteger,
     PNatural,
@@ -30,6 +31,12 @@ data (:~>) a b
 type role (:~>) representational representational
 
 infixr 0 :~>
+
+-- | The unit type. Plutus V3 and later scripts must return unit on success.
+--
+-- @since 2.0.0
+type PUnit :: Type
+data PUnit
 
 -- | @since 2.0.0
 type PBool :: Type

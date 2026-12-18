@@ -321,6 +321,15 @@ instance Arbitrary V4.CurrencySymbol where
           (maxBound - 1, getSizedByteString . getBlake2b244Hash <$> arbitrary)
         ]
 
+-- A `TokenName` is at most 32 bytes, and empty for Ada.
+instance Arbitrary V4.TokenName where
+  arbitrary = fmap (V4.TokenName . PlutusTx.toBuiltin @ByteString . BS.pack) $ do
+    len <- chooseInt (0, 32)
+    vectorOf len arbitrary
+  shrink (V4.TokenName tn) =
+    V4.TokenName . PlutusTx.toBuiltin @ByteString . BS.pack
+      <$> shrink (BS.unpack . PlutusTx.fromBuiltin $ tn)
+
 deriving via PlutusTx.BuiltinData instance Arbitrary V4.Datum
 
 instance Arbitrary V4.TxOutRef where

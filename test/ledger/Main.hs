@@ -61,6 +61,7 @@ main =
       testLedger @PDelegatee,
       testLedger @PTxCert,
       testLedger @PCurrencySymbol,
+      testLedger @PTokenName,
       testLedger @PVoter,
       testLedger @PScriptPurpose,
       testLedger @PVote,
