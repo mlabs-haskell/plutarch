@@ -83,7 +83,7 @@ import Plutarch.Primitive.Composite (PBList)
 import Plutarch.Primitive.Debug (PDebug)
 import Plutarch.Primitive.DerivedFun (pand, pif, pnot)
 import Plutarch.Primitive.Eq (PEq, (#==))
-import Plutarch.Primitive.Function (plam1, plam2)
+import Plutarch.Primitive.Function (plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PlutusRepresentable (AsPlutus, haskToRepr, reprToHask),
@@ -536,9 +536,10 @@ pfilterValue ::
 pfilterValue p v = pmatch v $ \(PValue m) -> punsafeValue $ pmapMaybeMapWithKey keep m
   where
     -- Filters the tokens of a currency symbol, and drops the symbol if none
-    -- are left. The filtered tokens are bound once, as they are used twice.
+    -- are left.
     keep symbol tokens =
-      plam1 (\kept -> pif (pnullMap kept) pnothing (pjust kept)) # pfilterMapWithKey (p symbol) tokens
+      let kept = pfilterMapWithKey (p symbol) tokens
+       in pif (pnullMap kept) pnothing (pjust kept)
 
 -- | Returns the amounts of the tokens under the currency symbol, sorted by
 -- token name. Returns an empty map if the value holds none.
