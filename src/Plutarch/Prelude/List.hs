@@ -34,6 +34,7 @@ module Plutarch.Prelude.List
     -- * Transformation
     pmap,
     pconcatMap,
+    pmapMaybe,
     pzipWith,
     pfilter,
     preverse,
@@ -66,7 +67,7 @@ where
 
 import Data.Kind (Type)
 import Plutarch.Backend.Term (Term)
-import Plutarch.Prelude.Maybe (PMaybe, pjust, pnothing)
+import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.DerivedFun (pif)
@@ -522,6 +523,25 @@ pconcatMap ::
   Term (PBList a) ->
   Term (PBList b)
 pconcatMap f = pfoldr (pappend . f) pnil
+
+-- | Applies the function to every element of a list, keeping the 'PJust'
+-- results.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-tx/PlutusTx-Maybe.html#v:mapMaybe mapMaybe>.
+--
+-- @since 2.0.0
+pmapMaybe ::
+  forall (a :: Type) (b :: Type).
+  (PlutarchType a, PlutarchType b, PLiftable (PRepresentation b)) =>
+  (Term a -> Term (PMaybe b)) ->
+  Term (PBList a) ->
+  Term (PBList b)
+pmapMaybe f = pfoldr step pnil
+  where
+    step x acc = pmatch (f x) $ \case
+      PJust y -> pcons y acc
+      PNothing -> acc
 
 -- | Combines the elements of two lists at the same positions with the
 -- function. Stops at the end of the shorter list.

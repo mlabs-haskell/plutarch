@@ -23,7 +23,7 @@ module Plutarch.LedgerApi.MaybeData
     punsafeFromJustData,
 
     -- * Transformation
-    pmapMaybeData,
+    pmapJustData,
 
     -- * Conversion
     pmaybeDataToMaybe,
@@ -151,13 +151,13 @@ punsafeFromJustData = pmaybeData perror id
 -- keeping 'PNothingData' as is.
 --
 -- @since 2.0.0
-pmapMaybeData ::
+pmapJustData ::
   forall (a :: Type) (b :: Type).
   (PCanData a, PCanData b) =>
   (Term (PAsData a) -> Term (PAsData b)) ->
   Term (PMaybeData a) ->
   Term (PMaybeData b)
-pmapMaybeData f = pmaybeData pnothingData $ pjustData . f
+pmapJustData f = pmaybeData pnothingData $ pjustData . f
 
 -- | Converts a data-encoded maybe into a 'PMaybe', decoding the value inside.
 --

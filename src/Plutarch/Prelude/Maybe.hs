@@ -20,7 +20,7 @@ module Plutarch.Prelude.Maybe
     punsafeFromJust,
 
     -- * Transformation
-    pmapMaybe,
+    pmapJust,
   )
 where
 
@@ -130,13 +130,13 @@ pfromMaybe def = pmaybe def id
 -- is.
 --
 -- @since 2.0.0
-pmapMaybe ::
+pmapJust ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
   (Term a -> Term b) ->
   Term (PMaybe a) ->
   Term (PMaybe b)
-pmapMaybe f = pmaybe pnothing $ pjust . f
+pmapJust f = pmaybe pnothing $ pjust . f
 
 -- | Returns the value inside a 'PJust'. Fails without a message on
 -- 'PNothing'.

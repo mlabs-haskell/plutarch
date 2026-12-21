@@ -160,6 +160,7 @@ module Plutarch.Prelude
     List.preplicate,
     List.pmap,
     List.pconcatMap,
+    List.pmapMaybe,
     List.pzipWith,
     List.pappend,
     List.pconcat,
@@ -265,7 +266,7 @@ module Plutarch.Prelude
     Maybe.pisJust,
     Maybe.pmaybe,
     Maybe.pfromMaybe,
-    Maybe.pmapMaybe,
+    Maybe.pmapJust,
     Maybe.passertMaybe,
 
     -- ** Equality
@@ -319,7 +320,7 @@ module Plutarch.Prelude
     MaybeData.pmaybeData,
     MaybeData.pfromMaybeData,
     MaybeData.passertMaybeData,
-    MaybeData.pmapMaybeData,
+    MaybeData.pmapJustData,
     MaybeData.pmaybeDataToMaybe,
     MaybeData.pmaybeToMaybeData,
     Time.PPosixTimeRange (..),
