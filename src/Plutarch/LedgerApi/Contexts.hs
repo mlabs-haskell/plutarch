@@ -38,6 +38,7 @@ module Plutarch.LedgerApi.Contexts
 
     -- * Functions
     pfindInputByOutRef,
+    pspendsOutput,
     pvaluePaidTo,
     pvaluePaidToCredential,
     pvaluePaidToAddress,
@@ -70,7 +71,7 @@ import Plutarch.LedgerApi.Ratio (PRationalData)
 import Plutarch.LedgerApi.Time (PPosixTimeRange)
 import Plutarch.LedgerApi.Tx (PDatum, PDatumHash, PRedeemer, PTxId, PTxOut, PTxOutRef)
 import Plutarch.LedgerApi.Value (PCurrencySymbol, PLovelace, pemptyValue, punionValue)
-import Plutarch.Prelude.List (pelem, pfilter, pfind, pfindIndices, pfoldr)
+import Plutarch.Prelude.List (pany, pelem, pfilter, pfind, pfindIndices, pfoldr)
 import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pisNothing, pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.CanData (PCanData (pfromData), pencoded)
@@ -729,6 +730,17 @@ pfindInputByOutRef ref inputs =
   pmatch (pfind (\i -> pfromData i ^. inTerm #poutRef #== ref) inputs) $ \case
     PJust i -> pjust (pfromData i)
     PNothing -> pnothing
+
+-- | Checks whether the transaction spends the output with the given reference.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:spendsOutput spendsOutput>.
+--
+-- @since 2.0.0
+pspendsOutput :: Term (PAsData PTxOutRef) -> Term PTxInfo -> Term PBool
+pspendsOutput ref txInfo =
+  pany (\i -> pfromData i ^. inTerm #poutRef #== ref) $
+    txInfo ^. inTerm #pinputs % re pencoded
 
 -- | Finds the input that spends the output the script is validating. Returns
 -- 'PNothing' if the script isn't spending.

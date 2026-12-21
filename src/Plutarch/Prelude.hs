@@ -146,7 +146,31 @@ module Plutarch.Prelude
     List.pelem,
     List.pcount,
     List.pfoldr,
+    List.pfoldrLazy,
     List.pfoldl,
+    List.pnotElem,
+    List.pelemBy,
+    List.pfindIndex,
+    List.phead,
+    List.ptail,
+    List.plast,
+    List.puniqueElement,
+    List.pcheckSorted,
+    List.psingleton,
+    List.preplicate,
+    List.pmap,
+    List.pconcatMap,
+    List.pzipWith,
+    List.pappend,
+    List.pconcat,
+    List.preverse,
+    List.prevAppend,
+    List.ptake,
+    List.pdrop,
+    List.ptakeWhile,
+    List.pdropWhile,
+    List.pnub,
+    List.pnubBy,
 
     -- ** Builtin pair
 
@@ -157,6 +181,12 @@ module Plutarch.Prelude
 
     -- *** Type marker
     S.PBArray,
+
+    -- *** Operations
+    Array.plistToArray,
+    Array.plengthOfArray,
+    Array.pindexArray,
+    Array.pmultiIndexArray,
 
     -- ** Builtin value
 
@@ -195,7 +225,6 @@ module Plutarch.Prelude
     -- *** Operations
     Value.ptoValue,
     Value.pfromValue,
-    Value.punsafeValue,
     Value.pfoldrValue,
     Value.panyValue,
     Value.pallValue,
@@ -237,7 +266,6 @@ module Plutarch.Prelude
     Maybe.pmaybe,
     Maybe.pfromMaybe,
     Maybe.pmapMaybe,
-    Maybe.punsafeFromJust,
     Maybe.passertMaybe,
 
     -- ** Equality
@@ -291,7 +319,6 @@ module Plutarch.Prelude
     MaybeData.pmaybeData,
     MaybeData.pfromMaybeData,
     MaybeData.passertMaybeData,
-    MaybeData.punsafeFromJustData,
     MaybeData.pmapMaybeData,
     MaybeData.pmaybeDataToMaybe,
     MaybeData.pmaybeToMaybeData,
@@ -302,7 +329,7 @@ module Plutarch.Prelude
     Time.pfrom,
     Time.pto,
     Time.palways,
-    Time.psingleton,
+    Time.psingletonTimeRange,
     Time.pmember,
     Time.pisEmpty,
     Time.pcontains,
@@ -324,7 +351,6 @@ module Plutarch.Prelude
     AssocMap.pemptyMap,
     AssocMap.psingletonMap,
     AssocMap.pmapFromList,
-    AssocMap.punsafeMapFromList,
     AssocMap.pnullMap,
     AssocMap.plookupMap,
     AssocMap.pfindKeyMap,
@@ -369,6 +395,7 @@ module Plutarch.Prelude
     Contexts.PScriptInfo (..),
     Contexts.PScriptContext (..),
     Contexts.pfindInputByOutRef,
+    Contexts.pspendsOutput,
     Contexts.pvaluePaidTo,
     Contexts.pvaluePaidToCredential,
     Contexts.pvaluePaidToAddress,
@@ -388,6 +415,11 @@ module Plutarch.Prelude
     Contexts.pfindDatum,
     Contexts.pfindDatumHash,
     Tx.pinlineDatum,
+    Tx.ppubKeyHashTxOut,
+    Tx.ptxOutPubKey,
+    Tx.ptxOutScriptHash,
+    Tx.pisPubKeyOut,
+    Tx.pisPayToScriptOut,
 
     -- * Optics
     CanData.pencoded,
@@ -413,6 +445,7 @@ import Plutarch.LedgerApi.Ratio qualified as RatioData
 import Plutarch.LedgerApi.Time qualified as Time
 import Plutarch.LedgerApi.Tx qualified as Tx
 import Plutarch.LedgerApi.Value qualified as Value
+import Plutarch.Prelude.Array qualified as Array
 import Plutarch.Prelude.List qualified as List
 import Plutarch.Prelude.Maybe qualified as Maybe
 import Plutarch.Prelude.Ratio qualified as Ratio

@@ -6,7 +6,7 @@
 -- clash with some Plutarch prelude operations.
 --
 -- @since 2.0.0
-module Plutarch.Array
+module Plutarch.PullArray
   ( -- * Type
     PPullArray (..),
 

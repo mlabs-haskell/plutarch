@@ -18,7 +18,7 @@ module Plutarch.LedgerApi.Time
     pfrom,
     pto,
     palways,
-    psingleton,
+    psingletonTimeRange,
     pmember,
     pisEmpty,
     pcontains,
@@ -204,8 +204,8 @@ palways = mkRange unbounded unbounded
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:singleton singleton>.
 --
 -- @since 2.0.0
-psingleton :: Term PPosixTime -> Term PPosixTimeRange
-psingleton t = pinterval t $ t #+ pconstant 1
+psingletonTimeRange :: Term PPosixTime -> Term PPosixTimeRange
+psingletonTimeRange t = pinterval t $ t #+ pconstant 1
 
 -- | Checks whether the time is in the range.
 --

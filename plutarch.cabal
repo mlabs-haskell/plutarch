@@ -59,7 +59,6 @@ common test-lang
 library
   import:          lang
   exposed-modules:
-    Plutarch.Array
     Plutarch.Backend.ANF
     Plutarch.Backend.AST
     Plutarch.Backend.Compile
@@ -85,6 +84,7 @@ library
     Plutarch.LedgerApi.Tx
     Plutarch.LedgerApi.Value
     Plutarch.Prelude
+    Plutarch.Prelude.Array
     Plutarch.Prelude.List
     Plutarch.Prelude.Maybe
     Plutarch.Prelude.Ratio
@@ -107,6 +107,7 @@ library
     Plutarch.Primitive.Term
     Plutarch.Primitive.Trace
     Plutarch.Primitive.Validate
+    Plutarch.PullArray
     Plutarch.Test.Golden
     Plutarch.Test.Laws
     Plutarch.Test.Poly
