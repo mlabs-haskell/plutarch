@@ -1,17 +1,17 @@
 (
-  let forced_ji = !LengthOfArray
-  in \forced_ki ->
-       let bind_ei = ([1, 2, 3] :: Array Integer)
-       in (\fi gi ->
-            gi
-            # fi
-            # (\compArg_hi ->
-                let bind_ii = AddInteger
-                              # (forced_ki # bind_ei # compArg_hi)
+  let forced_ei = !LengthOfArray
+  in \forced_fi ->
+       let bind_zh = ([1, 2, 3] :: Array Integer)
+       in (\ai bi ->
+            bi
+            # ai
+            # (\compArg_ci ->
+                let bind_di = AddInteger
+                              # (forced_fi # bind_zh # compArg_ci)
                               # (1 :: Integer)
-                in AddInteger # bind_ii # bind_ii
+                in AddInteger # bind_di # bind_di
               )
           )
-          # (forced_ji # bind_ei)
+          # (forced_ei # bind_zh)
 )
 # !IndexArray

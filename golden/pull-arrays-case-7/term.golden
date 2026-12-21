@@ -14,6 +14,6 @@
     # (\m n o ->
         o
         # (case (LessThanEqualsInteger # f # m) [m, f])
-        # (\p -> AddInteger # (g # p) # (n # p))
+        # (\p -> (\q r -> AddInteger # q # r) # (g # p) # (n # p))
       )
   )

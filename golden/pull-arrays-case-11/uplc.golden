@@ -1,10 +1,10 @@
 (
-  let forced_hg = !LengthOfArray
-  in \forced_ig ->
-       let bind_dg = ([1, 2, 3] :: Array Integer)
-       in (\eg fg ->
-            fg # eg # (\gg -> MultiplyInteger # gg # (forced_ig # bind_dg # gg))
+  let forced_kg = !LengthOfArray
+  in \forced_lg ->
+       let bind_gg = ([1, 2, 3] :: Array Integer)
+       in (\hg ig ->
+            ig # hg # (\jg -> MultiplyInteger # jg # (forced_lg # bind_gg # jg))
           )
-          # (forced_hg # bind_dg)
+          # (forced_kg # bind_gg)
 )
 # !IndexArray

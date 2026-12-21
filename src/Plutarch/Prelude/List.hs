@@ -73,7 +73,7 @@ import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.DerivedFun qualified as DF
 import Plutarch.Primitive.Eq (PEq, (#==))
-import Plutarch.Primitive.Function (plam1)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable (PLiftable, pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Ord (POrd, (#<=))
@@ -790,9 +790,9 @@ punsafeUncons ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
   Term (PBList a) ->
-  Term (a :~> PBList a :~> b) ->
+  (Term a -> Term (PBList a) -> Term b) ->
   Term b
-punsafeUncons = DF.pheadTailList
+punsafeUncons ell k = DF.pheadTailList ell $ plam2 k
 
 -- | Drops the given number of elements from the front of a list. Returns the
 -- empty list if the list is shorter.

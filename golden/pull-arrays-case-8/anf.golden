@@ -10,15 +10,13 @@ ANF Hashes:
  #8 := sWv7W7CySku
  #9 := m5XKL3leqWoN
  #10 := vyRIuwDii3A
- #11 := eCRM9j6bM7e
- #12 := zxEynBHlFbA
- #13 := eKLXIG4uWxi
- #14 := i3H6bIxlWYBN
- #15 := oMPK7j939Wk
- #16 := zsBbWAjb91u
- #17 := iAsGLBSzaZBN
- #18 := r0viIomPn4cN
- #19 := hI9dDW6ZZKdN
+ #11 := lh2HS7l1K3h
+ #12 := yyWPaW2zvwvN
+ #13 := p77SUsAx14D
+ #14 := l4bGFCJz6Ve
+ #15 := ttawo1VF2CrN
+ #16 := zpRPFyX6kqA
+ #17 := lDoOhCzh8Ch
 
 ANF Binds:
  #0 := LengthOfArray
@@ -32,12 +30,10 @@ ANF Binds:
  #8 := \a:1 -> #7
  #9 := AddInteger
  #10 := 1 :: Integer
- #11 := Apply #9 [f, #10]
- #12 := \f:1 -> #11
- #13 := Apply #12 [e]
- #14 := Apply #9 [#13, #13]
- #15 := \e:1 -> #14
- #16 := #15 <<< c
- #17 := Apply d [b, #16]
- #18 := \b:1 c:1 d:1 -> #17
- #19 := Apply #8 [#18]
+ #11 := Apply #9 [e, #10]
+ #12 := Apply #9 [#11, #11]
+ #13 := \e:1 -> #12
+ #14 := #13 <<< c
+ #15 := Apply d [b, #14]
+ #16 := \b:1 c:1 d:1 -> #15
+ #17 := Apply #8 [#16]

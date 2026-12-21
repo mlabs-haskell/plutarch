@@ -26,10 +26,7 @@
                   [h, case (LessThanEqualsInteger # b # e) [e, b]]
               )
             # (\k ->
-                (\l m n -> MultiplyInteger # l # (AddInteger # m # n))
-                # (c # k)
-                # (f # k)
-                # (i # k)
+                MultiplyInteger # (c # k) # (AddInteger # (f # k) # (i # k))
               )
           )
       )

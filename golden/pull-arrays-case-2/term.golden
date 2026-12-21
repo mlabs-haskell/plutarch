@@ -6,8 +6,12 @@
 # (\b c d ->
     d
     # b
-    # ( (\e -> MultiplyInteger # e # e)
-        . (\f -> AddInteger # f # 1 :: Integer)
+    # (
+        (\e ->
+          MultiplyInteger
+          # (AddInteger # e # 1 :: Integer)
+          # (AddInteger # e # 1 :: Integer)
+        )
         . c
       )
   )

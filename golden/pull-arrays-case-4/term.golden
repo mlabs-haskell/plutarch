@@ -15,8 +15,8 @@
         # (\h ->
             (\i j ->
               AddInteger
-              # ((\k -> AddInteger # k # 1 :: Integer) # i)
-              # ((\l -> MultiplyInteger # l # l) # j)
+              # (AddInteger # i # 1 :: Integer)
+              # (MultiplyInteger # j # j)
             )
             # (c # h)
             # (f # h)

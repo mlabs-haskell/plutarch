@@ -26,7 +26,7 @@ import Plutarch.Primitive.Representation
     pfundamental,
     (#),
   )
-import Plutarch.Primitive.Singular (PAsData, (:~>))
+import Plutarch.Primitive.Singular (PAsData)
 import Plutarch.Primitive.Term (punsafeCoerce, punsafeConstant)
 import PlutusCore qualified as PLC
 
@@ -70,14 +70,15 @@ inTerm o =
     (\s -> pmatch s ((view . getting) o))
     (\s b -> pmatch s (pcon . set o b))
 
--- | As 'over', but for applying a Plutarch arrow instead of a Haskell function.
+-- | As 'over', but for a 'Term' of a record: matches on it, applies the
+-- function to the targets of the optic and rebuilds it.
 --
 -- @since 2.0.0
 pover ::
   forall (k :: Type) (is :: [Type]) (s :: Type) (t :: Type) (a :: Type) (b :: Type).
-  (Is k A_Setter, PMatch s, PCon t, PlutarchType a, PlutarchType b) =>
+  (Is k A_Setter, PMatch s, PCon t) =>
   Optic k is s t (Term a) (Term b) ->
-  Term (a :~> b) ->
+  (Term a -> Term b) ->
   Term s ->
   Term t
-pover o f s = pmatch s (pcon . over o (f #))
+pover o f s = pmatch s (pcon . over o f)

@@ -1,41 +1,41 @@
-(\forced_fB forced_gB ->
-  (\bind_rA ->
-    (\bind_sA ->
-      let bind_tA = ([1, 2, 3] :: Array Integer)
-      in (\uA ->
-           (\vA ->
-             let bind_wA = ([4, 6, 8] :: Array Integer)
-             in (\xA ->
-                  (\yA ->
-                    (\zA ->
-                      let bind_aB = ([3, 6, 9] :: Array Integer)
-                      in (\bB ->
-                           (\cB dB ->
-                             dB
-                             # (case (LessThanEqualsInteger # zA # bB) [bB, zA])
-                             # (\eB ->
+(\forced_xA forced_yA ->
+  (\bind_jA ->
+    (\bind_kA ->
+      let bind_lA = ([1, 2, 3] :: Array Integer)
+      in (\mA ->
+           (\nA ->
+             let bind_oA = ([4, 6, 8] :: Array Integer)
+             in (\pA ->
+                  (\qA ->
+                    (\rA ->
+                      let bind_sA = ([3, 6, 9] :: Array Integer)
+                      in (\tA ->
+                           (\uA vA ->
+                             vA
+                             # (case (LessThanEqualsInteger # rA # tA) [tA, rA])
+                             # (\wA ->
                                  MultiplyInteger
-                                 # (vA # eB)
-                                 # (AddInteger # (yA # eB) # (cB # eB))
+                                 # (nA # wA)
+                                 # (AddInteger # (qA # wA) # (uA # wA))
                                )
                            )
-                           # (bind_sA # bind_aB)
+                           # (bind_kA # bind_sA)
                          )
-                         # (bind_rA # bind_aB)
+                         # (bind_jA # bind_sA)
                     )
-                    # (case (LessThanEqualsInteger # uA # xA) [xA, uA])
+                    # (case (LessThanEqualsInteger # mA # pA) [pA, mA])
                   )
-                  # (bind_sA # bind_wA)
+                  # (bind_kA # bind_oA)
                 )
-                # (bind_rA # bind_wA)
+                # (bind_jA # bind_oA)
            )
-           # (bind_sA # bind_tA)
+           # (bind_kA # bind_lA)
          )
-         # (bind_rA # bind_tA)
+         # (bind_jA # bind_lA)
     )
-    # forced_gB
+    # forced_yA
   )
-  # forced_fB
+  # forced_xA
 )
 # !LengthOfArray
 # !IndexArray

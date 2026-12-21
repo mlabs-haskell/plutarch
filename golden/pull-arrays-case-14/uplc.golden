@@ -1,45 +1,45 @@
-(\forced_fw forced_gw ->
-  (\bind_rv ->
-    (\bind_sv ->
-      let bind_tv = ([1, 2, 3] :: Array Integer)
-      in (\uv ->
-           (\vv ->
-             let bind_wv = ([4, 6, 8] :: Array Integer)
-             in (\xv ->
-                  (\yv ->
-                    let bind_zv = ([3, 6, 9] :: Array Integer)
-                    in (\aw ->
-                         (\bw cw ->
-                           cw
+(\forced_wv forced_xv ->
+  (\bind_iv ->
+    (\bind_jv ->
+      let bind_kv = ([1, 2, 3] :: Array Integer)
+      in (\lv ->
+           (\mv ->
+             let bind_nv = ([4, 6, 8] :: Array Integer)
+             in (\ov ->
+                  (\pv ->
+                    let bind_qv = ([3, 6, 9] :: Array Integer)
+                    in (\rv ->
+                         (\sv tv ->
+                           tv
                            # (
-                               let bind_dw = case
-                                               (LessThanEqualsInteger # uv # xv)
-                                               [xv, uv]
+                               let bind_uv = case
+                                               (LessThanEqualsInteger # lv # ov)
+                                               [ov, lv]
                                in case
-                                    (LessThanEqualsInteger # bind_dw # aw)
-                                    [aw, bind_dw]
+                                    (LessThanEqualsInteger # bind_uv # rv)
+                                    [rv, bind_uv]
                              )
-                           # (\ew ->
+                           # (\vv ->
                                MultiplyInteger
-                               # (vv # ew)
-                               # (AddInteger # (yv # ew) # (bw # ew))
+                               # (mv # vv)
+                               # (AddInteger # (pv # vv) # (sv # vv))
                              )
                          )
-                         # (bind_sv # bind_zv)
+                         # (bind_jv # bind_qv)
                        )
-                       # (bind_rv # bind_zv)
+                       # (bind_iv # bind_qv)
                   )
-                  # (bind_sv # bind_wv)
+                  # (bind_jv # bind_nv)
                 )
-                # (bind_rv # bind_wv)
+                # (bind_iv # bind_nv)
            )
-           # (bind_sv # bind_tv)
+           # (bind_jv # bind_kv)
          )
-         # (bind_rv # bind_tv)
+         # (bind_iv # bind_kv)
     )
-    # forced_gw
+    # forced_xv
   )
-  # forced_fw
+  # forced_wv
 )
 # !LengthOfArray
 # !IndexArray

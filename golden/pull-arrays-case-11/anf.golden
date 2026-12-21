@@ -9,12 +9,14 @@ ANF Hashes:
  #7 := qtgTPfRLZaqN
  #8 := sWv7W7CySku
  #9 := vjMEhbkCp9cN
- #10 := ovP3uIwefww
- #11 := pnhF6m3Vi6w
- #12 := ynDdva74VyAN
- #13 := pMSwezPEYmf
- #14 := uBkGuVpz51c
- #15 := l9UU6qaCZzxN
+ #10 := uvUkRYu9EoDN
+ #11 := iqBzyH2oRswN
+ #12 := ovP3uIwefww
+ #13 := yjzBtQnhcDsN
+ #14 := f1E04viYrUe
+ #15 := rAFb1mem2ilN
+ #16 := nLy5oPFGWTh
+ #17 := cjWuxAPgb6m
 
 ANF Binds:
  #0 := LengthOfArray
@@ -27,9 +29,11 @@ ANF Binds:
  #7 := Apply a [#3, #6]
  #8 := \a:1 -> #7
  #9 := MultiplyInteger
- #10 := Apply c [e]
- #11 := Apply #9 [e, #10]
- #12 := \e:2 -> #11
- #13 := Apply d [b, #12]
- #14 := \b:1 c:1 d:1 -> #13
- #15 := Apply #8 [#14]
+ #10 := Apply #9 [e, f]
+ #11 := \f:1 -> #10
+ #12 := Apply c [e]
+ #13 := Apply #11 [#12]
+ #14 := \e:2 -> #13
+ #15 := Apply d [b, #14]
+ #16 := \b:1 c:1 d:1 -> #15
+ #17 := Apply #8 [#16]

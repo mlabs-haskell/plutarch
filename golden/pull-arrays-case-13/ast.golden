@@ -45,36 +45,29 @@
                 >@sfEXq4Vz3pf, 
                 <\h -> 
                   <Apply
-                    <\i j -> 
+                    <\i j k -> 
                       <Apply
-                        <\k l m -> 
-                          <Apply
-                            <MultiplyInteger>@vjMEhbkCp9cN
-                            [
-                              k, 
-                              <Apply
-                                <AddInteger>@m5XKL3leqWoN [l, m]
-                              >@ir2csXkyA0k
-                            ]
-                          >@xjEpVJ154J
-                        >@n7EhHHyo95tN
-                        [i, j]
-                      >@rmjZXp6tkhsN
-                    >@lCB33fyzEAo
+                        <MultiplyInteger>@vjMEhbkCp9cN
+                        [
+                          i, 
+                          <Apply<AddInteger>@m5XKL3leqWoN [j, k]>@rEmlYlYPG4gN
+                        ]
+                      >@bsfwuZgCD1lN
+                    >@n7EhHHyo95tN
                     [<Applyc [h]>@m7426T4pg3h, <Applyf [h]>@ipxWraRzn7BN]
-                  >@aqfxEwOuYreN
-                >@sKsa2elog1CN
+                  >@g6P3ncFOowC
+                >@tYa46CvTsioN
               ]
-            >@n6zSLZqzDmCN
-          >@kf59QFd1DMj
+            >@k2V5hfbHVeh
+          >@mDlMMdRzhDN
         ]
-      >@w47nGQXRyqb
-    >@w027DGeQ44zN, 
-    <\n o -> 
+      >@x9eyiJKekJx
+    >@y0dQ1Hbv8tz, 
+    <\l m -> 
       <Apply
-        <\p -> 
+        <\n -> 
           <Apply
-            p
+            n
             [
               <Apply
                 <force <LengthOfArray>@eQ6unk7E1ym>@lKEChdc2zXp
@@ -85,30 +78,30 @@
                 [<[3, 6, 9] :: Array Integer>@m93Ub3diPhm]
               >@oFFdaaskQGpN
             ]
-          >@phY06LTaYTcN
+          >@r72anfxa3jw
         >@fF8JH8hi0Ww
         [
-          <\q r s -> 
+          <\o p q -> 
             <Apply
-              s
+              q
               [
                 <case
                   <Apply
-                    <LessThanEqualsInteger>@khwRaGmJyGyN [n, q]
-                  >@jE4Gw0gAO7n 
-                  [q, n]
-                >@coYt29BuMIgN, 
-                <\t -> 
+                    <LessThanEqualsInteger>@khwRaGmJyGyN [l, o]
+                  >@fHEM3FYxFRqN 
+                  [o, l]
+                >@g0yCSLd6SayN, 
+                <\r -> 
                   <Apply
-                    <\u v -> <Applyu [v]>@xv9EDYcpUilN>@f4v083MYPWhN
-                    [<Applyo [t]>@vRiEr1FB8ap, <Applyr [t]>@pZ0E5SAzVdxN]
-                  >@e2rO1RWyCVi
-                >@dSeAe4ri1Ss
+                    <\s t -> <Applys [t]>@tD5nDbQQPerN>@f4v083MYPWhN
+                    [<Applym [r]>@srw7zWRnuCnN, <Applyp [r]>@oJuvImEuyxxN]
+                  >@qV9v3soL6QA
+                >@vVj6cTPxVWd
               ]
-            >@wKJw47nGW6g
-          >@bui17hSilQdN
+            >@ouPI4HJwm2s
+          >@eypaPRgMzHD
         ]
-      >@ljAoyxQnl2hN
+      >@uD010QaKfcl
     >@nTokvL9yg8mN
   ]
->@gc5m1PzWEnhN
+>@wevWoRopBJC

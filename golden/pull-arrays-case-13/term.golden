@@ -13,23 +13,21 @@
         g
         # (case (LessThanEqualsInteger # b # e) [e, b])
         # (\h ->
-            (\i j ->
-              (\k l m -> MultiplyInteger # k # (AddInteger # l # m)) # i # j
-            )
+            (\i j k -> MultiplyInteger # i # (AddInteger # j # k))
             # (c # h)
             # (f # h)
           )
       )
   )
-# (\n o ->
-    (\p ->
-      p
+# (\l m ->
+    (\n ->
+      n
       # (!LengthOfArray # [3, 6, 9] :: Array Integer)
       # (!IndexArray # [3, 6, 9] :: Array Integer)
     )
-    # (\q r s ->
-        s
-        # (case (LessThanEqualsInteger # n # q) [q, n])
-        # (\t -> (\u v -> u # v) # (o # t) # (r # t))
+    # (\o p q ->
+        q
+        # (case (LessThanEqualsInteger # l # o) [o, l])
+        # (\r -> (\s t -> s # t) # (m # r) # (p # r))
       )
   )

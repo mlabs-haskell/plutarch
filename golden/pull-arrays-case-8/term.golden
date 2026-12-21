@@ -9,8 +9,8 @@
     # (
         (\e ->
           AddInteger
-          # ((\f -> AddInteger # f # 1 :: Integer) # e)
-          # ((\g -> AddInteger # g # 1 :: Integer) # e)
+          # (AddInteger # e # 1 :: Integer)
+          # (AddInteger # e # 1 :: Integer)
         )
         . c
       )

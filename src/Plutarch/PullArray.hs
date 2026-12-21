@@ -43,6 +43,7 @@ import Plutarch.Primitive.Composite qualified as C
 import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.DerivedFun (pif, pisNegative)
 import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable (PLiftable, pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation
@@ -93,9 +94,9 @@ pgenerate ::
   forall (a :: Type).
   (PlutarchType a) =>
   Term PNatural ->
-  Term (PNatural :~> a) ->
+  (Term PNatural -> Term a) ->
   Term (PPullArray a)
-pgenerate len = pcon . PPullArray len
+pgenerate len = pcon . PPullArray len . plam1
 
 -- | @since 2.0.0
 piota ::
@@ -108,7 +109,7 @@ ptoList ::
   (PLiftable a) =>
   Term (PPullArray a) ->
   Term (C.PBList a)
-ptoList = pfoldr (plam' $ \x -> plam' $ pcon . C.PBCons x) (pcon C.PBNil)
+ptoList = pfoldr (\x xs -> pcon $ C.PBCons x xs) (pcon C.PBNil)
 
 -- | @since 2.0.0
 ptoArray ::
@@ -122,7 +123,7 @@ ptoArray t = BF.plistToArray # ptoList t
 pfoldr ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term (a :~> b :~> b) ->
+  (Term a -> Term b -> Term b) ->
   Term b ->
   Term (PPullArray a) ->
   Term b
@@ -138,14 +139,16 @@ pfoldr f acc t = pmatch t $ \(PPullArray len getIx) -> go (pfundamental len) get
         acc
         ( let currE = getIx # punsafeSecondary currIx
               nextIx = BF.paddInteger # currIx # pconstant 1
-           in f # currE #$ self # nextIx
+           in -- Bound so that the element and the folded rest are evaluated
+              -- even if the step doesn't use them.
+              plam2 f # currE #$ self # nextIx
         )
 
 -- | @since 2.0.0
 pifoldr ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term (PNatural :~> a :~> b :~> b) ->
+  (Term PNatural -> Term a -> Term b -> Term b) ->
   Term b ->
   Term (PPullArray a) ->
   Term b
@@ -161,14 +164,16 @@ pifoldr f acc t = pmatch t $ \(PPullArray len getIx) -> go (pfundamental len) ge
         acc
         ( let currE = getIx # punsafeSecondary currIx
               nextIx = BF.paddInteger # currIx # pconstant 1
-           in f # punsafeSecondary currIx # currE #$ self # nextIx
+           in -- Bound so that the element and the folded rest are evaluated
+              -- even if the step doesn't use them.
+              plam2 (f $ punsafeSecondary currIx) # currE #$ self # nextIx
         )
 
 -- | @since 2.0.0
 pfoldl ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term (b :~> a :~> b) ->
+  (Term b -> Term a -> Term b) ->
   Term b ->
   Term (PPullArray a) ->
   Term b
@@ -185,14 +190,16 @@ pfoldl f acc t = pmatch t $ \(PPullArray len getIx) ->
         acc
         ( let currE = getIx # punsafeSecondary currIx
               nextIx = BF.psubtractInteger # currIx # pconstant 1
-           in f # (self # nextIx) # currE
+           in -- Bound so that the folded rest and the element are evaluated
+              -- even if the step doesn't use them.
+              plam2 f # (self # nextIx) # currE
         )
 
 -- | @since 2.0.0
 pifoldl ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term (PNatural :~> b :~> a :~> b) ->
+  (Term PNatural -> Term b -> Term a -> Term b) ->
   Term b ->
   Term (PPullArray a) ->
   Term b
@@ -209,7 +216,9 @@ pifoldl f acc t = pmatch t $ \(PPullArray len getIx) ->
         acc
         ( let currE = getIx # punsafeSecondary currIx
               nextIx = BF.psubtractInteger # currIx # pconstant 1
-           in f # punsafeSecondary currIx # (self # nextIx) # currE
+           in -- Bound so that the folded rest and the element are evaluated
+              -- even if the step doesn't use them.
+              plam2 (f $ punsafeSecondary currIx) # (self # nextIx) # currE
         )
 
 -- | @since 2.0.0
@@ -224,44 +233,44 @@ plength t = pmatch t $ \(PPullArray len _) -> len
 pmap ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term (a :~> b) ->
+  (Term a -> Term b) ->
   Term (PPullArray a) ->
   Term (PPullArray b)
 pmap f t = pmatch t $ \(PPullArray len g) ->
-  pcon . PPullArray len . pcompose f $ g
+  pcon . PPullArray len . pcompose (plam1 f) $ g
 
 -- | @since 2.0.0
 pimap ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term (PNatural :~> a :~> b) ->
+  (Term PNatural -> Term a -> Term b) ->
   Term (PPullArray a) ->
   Term (PPullArray b)
 pimap f t = pmatch t $ \(PPullArray len g) ->
-  pcon . PPullArray len $ plam' $ \i -> f # i #$ g # i
+  pcon . PPullArray len $ plam1 $ \i -> plam1 (f i) # (g # i)
 
 -- | @since 2.0.0
 pzipWith ::
   forall (a :: Type) (b :: Type) (c :: Type).
   (PlutarchType a, PlutarchType b, PlutarchType c) =>
-  Term (a :~> b :~> c) ->
+  (Term a -> Term b -> Term c) ->
   Term (PPullArray a) ->
   Term (PPullArray b) ->
   Term (PPullArray c)
 pzipWith f t1 t2 = pmatch t1 $ \(PPullArray len1 g1) ->
   pmatch t2 $ \(PPullArray len2 g2) ->
     let len = pif (BF.plessThanEqualsInteger # pfundamental len1 # pfundamental len2) len1 len2
-     in pcon . PPullArray len . plam' $ \i -> f # (g1 # i) # (g2 # i)
+     in pcon . PPullArray len . plam1 $ \i -> plam2 f # (g1 # i) # (g2 # i)
 
 -- | @since 2.0.0
 pizipWith ::
   forall (a :: Type) (b :: Type) (c :: Type).
   (PlutarchType a, PlutarchType b, PlutarchType c) =>
-  Term (PNatural :~> a :~> b :~> c) ->
+  (Term PNatural -> Term a -> Term b -> Term c) ->
   Term (PPullArray a) ->
   Term (PPullArray b) ->
   Term (PPullArray c)
 pizipWith f t1 t2 = pmatch t1 $ \(PPullArray len1 g1) ->
   pmatch t2 $ \(PPullArray len2 g2) ->
     let len = pif (BF.plessThanEqualsInteger # pfundamental len1 # pfundamental len2) len1 len2
-     in pcon . PPullArray len . plam' $ \i -> f # i # (g1 # i) # (g2 # i)
+     in pcon . PPullArray len . plam1 $ \i -> plam2 (f i) # (g1 # i) # (g2 # i)

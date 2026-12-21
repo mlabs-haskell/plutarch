@@ -23,18 +23,23 @@
           <Compose
             [
               <\e -> 
-                <Apply<MultiplyInteger>@vjMEhbkCp9cN [e, e]>@nyExy8nvfaB
-              >@gqkffdFA6vnN, 
-              <\f -> 
                 <Apply
-                  <AddInteger>@m5XKL3leqWoN [f, <1 :: Integer>@vyRIuwDii3A]
-                >@eCRM9j6bM7e
-              >@zxEynBHlFbA, 
+                  <MultiplyInteger>@vjMEhbkCp9cN
+                  [
+                    <Apply
+                      <AddInteger>@m5XKL3leqWoN [e, <1 :: Integer>@vyRIuwDii3A]
+                    >@lh2HS7l1K3h, 
+                    <Apply
+                      <AddInteger>@m5XKL3leqWoN [e, <1 :: Integer>@vyRIuwDii3A]
+                    >@lh2HS7l1K3h
+                  ]
+                >@jxm8dzp96uB
+              >@b0h9Rxya3Zn, 
               c
             ]
-          >@oKeiv1Z9Fqc
+          >@zLdhG9ysdQB
         ]
-      >@sBzWATPFzQnN
-    >@bp2hdUW0vyu
+      >@bteiImZRb7gN
+    >@f9CFuhMkR4t
   ]
->@fakWqhqf80nN
+>@mAeaM3ZTIZvN

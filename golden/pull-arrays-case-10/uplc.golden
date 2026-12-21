@@ -1,21 +1,21 @@
 (
-  let forced_gn = !LengthOfArray
-  in \forced_hn ->
-       let bind_vm = ([1, 2, 3] :: Array Integer)
-       in (\wm ->
-            (\mArg_xm -> mArg_xm # mArg_xm # (0 :: Integer))
-            # (\ym zm ->
+  let forced_dn = !LengthOfArray
+  in \forced_en ->
+       let bind_sm = ([1, 2, 3] :: Array Integer)
+       in (\tm ->
+            (\mArg_um -> mArg_um # mArg_um # (0 :: Integer))
+            # (\vm wm ->
                 case
-                  (EqualsInteger # zm # wm)
-                  [ (\an ->
-                      (\bn -> AddInteger # (MultiplyInteger # an # an) # bn)
-                      # (ym # ym # (AddInteger # zm # (1 :: Integer)))
+                  (EqualsInteger # wm # tm)
+                  [ (\xm ->
+                      (\ym -> AddInteger # (MultiplyInteger # xm # xm) # ym)
+                      # (vm # vm # (AddInteger # wm # (1 :: Integer)))
                     )
-                    # (forced_hn # bind_vm # zm)
+                    # (forced_en # bind_sm # wm)
                   , (5 :: Integer)
                   ]
               )
           )
-          # (forced_gn # bind_vm)
+          # (forced_dn # bind_sm)
 )
 # !IndexArray

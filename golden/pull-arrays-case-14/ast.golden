@@ -80,32 +80,27 @@
                       >@bKlYWcHi5au, 
                       <\k -> 
                         <Apply
-                          <\l m n -> 
-                            <Apply
-                              <MultiplyInteger>@vjMEhbkCp9cN
-                              [
-                                l, 
-                                <Apply
-                                  <AddInteger>@m5XKL3leqWoN [m, n]
-                                >@naaxAtqduSe
-                              ]
-                            >@jEsd6BqEAZe
-                          >@n7EhHHyo95tN
+                          <MultiplyInteger>@vjMEhbkCp9cN
                           [
                             <Applyc [k]>@gxMOvVGtYXiN, 
-                            <Applyf [k]>@zT7meyYEoGv, 
-                            <Applyi [k]>@q85F9dRV8vmN
+                            <Apply
+                              <AddInteger>@m5XKL3leqWoN
+                              [
+                                <Applyf [k]>@zT7meyYEoGv, 
+                                <Applyi [k]>@q85F9dRV8vmN
+                              ]
+                            >@muLwQL5mowkN
                           ]
-                        >@cORf6Of7VslN
-                      >@ewKyLaOV0lh
+                        >@jpfLebUCW6o
+                      >@cCQ3pEwuQFv
                     ]
-                  >@jTCO2c3lRIs
-                >@y4GJm6vo7bp
+                  >@yIc3RmJmTX
+                >@bdzcchpAyMk
               ]
-            >@j6zx7y4aykb
-          >@wXt3t5uvAfdN
+            >@i0theM2XWfq
+          >@oYLV9OrsGAsN
         ]
-      >@t1zgGfXZLIfN
-    >@ntAEZjbGIXxN
+      >@kvOdnw8gepmN
+    >@mx4zYF0u3WDN
   ]
->@rnIxA2YrCrtN
+>@j6lD2dUSIzg

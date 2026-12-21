@@ -9,7 +9,7 @@
       fix (\h_self i ->
             case
               (EqualsInteger # i # f)
-              [ AddInteger
+              [ (\j k -> AddInteger # j # k)
                 # (g # i)
                 # (h_self # (AddInteger # i # 1 :: Integer))
               , 5 :: Integer

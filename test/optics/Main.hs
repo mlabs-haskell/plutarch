@@ -149,7 +149,7 @@ testPOverId ::
   TestTree
 testPOverId ell = testProperty testName . forAllShrink (arbitrary @(AsHaskell a, Natural)) shrink $ \(x, n) ->
   let input = pcon $ PRepeat {pvalue = pconstant @a x, pnumber = pconstant n}
-   in plift (input #== pover ell pid input)
+   in plift (input #== pover ell (pid #) input)
   where
     testName :: String
     testName =
@@ -176,7 +176,7 @@ testPOverCompose ::
   TestTree
 testPOverCompose f g = testProperty testName . forAllShrink (arbitrary @(AsHaskell a, Natural)) shrink $ \(x, n) ->
   let input = pcon $ PRepeat {pvalue = pconstant @a x, pnumber = pconstant n}
-   in plift (pover #pvalue (pcompose g f) input #== (pover #pvalue g . pover #pvalue f $ input))
+   in plift (pover #pvalue (pcompose g f #) input #== (pover #pvalue (g #) . pover #pvalue (f #) $ input))
   where
     testName :: String
     testName =

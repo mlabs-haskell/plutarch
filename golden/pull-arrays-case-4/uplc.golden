@@ -1,37 +1,37 @@
-(\forced_ks forced_ls ->
-  (\bind_yr ->
-    (\bind_zr ->
-      let bind_as = ([1, 2, 3] :: Array Integer)
-      in (\bs ->
-           (\cs ->
-             let bind_ds = ([4, 6, 8] :: Array Integer)
-             in (\es ->
-                  (\fs gs ->
-                    gs
-                    # (case (LessThanEqualsInteger # bs # es) [es, bs])
-                    # (\hs ->
-                        (\is ->
-                          (\js ->
+(\forced_es forced_fs ->
+  (\bind_sr ->
+    (\bind_tr ->
+      let bind_ur = ([1, 2, 3] :: Array Integer)
+      in (\vr ->
+           (\wr ->
+             let bind_xr = ([4, 6, 8] :: Array Integer)
+             in (\yr ->
+                  (\zr as ->
+                    as
+                    # (case (LessThanEqualsInteger # vr # yr) [yr, vr])
+                    # (\bs ->
+                        (\cs ->
+                          (\ds ->
                             AddInteger
-                            # (AddInteger # is # (1 :: Integer))
-                            # (MultiplyInteger # js # js)
+                            # (AddInteger # cs # (1 :: Integer))
+                            # (MultiplyInteger # ds # ds)
                           )
-                          # (fs # hs)
+                          # (zr # bs)
                         )
-                        # (cs # hs)
+                        # (wr # bs)
                       )
                   )
-                  # (bind_zr # bind_ds)
+                  # (bind_tr # bind_xr)
                 )
-                # (bind_yr # bind_ds)
+                # (bind_sr # bind_xr)
            )
-           # (bind_zr # bind_as)
+           # (bind_tr # bind_ur)
          )
-         # (bind_yr # bind_as)
+         # (bind_sr # bind_ur)
     )
-    # forced_ls
+    # forced_fs
   )
-  # forced_ks
+  # forced_es
 )
 # !LengthOfArray
 # !IndexArray
