@@ -3,9 +3,9 @@
 module PullArray (goldens) where
 
 import Data.Kind (Type)
-import Plutarch.Array (PPullArray)
-import Plutarch.Array qualified as Array
 import Plutarch.Prelude
+import Plutarch.PullArray (PPullArray)
+import Plutarch.PullArray qualified as Array
 import Plutarch.Test.Golden
   ( Evaluation (EvaluateUPLC),
     releaseGolden,

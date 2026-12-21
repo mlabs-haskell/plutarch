@@ -70,6 +70,9 @@ instance (PlutarchType a) => PlutarchType (PDelayed a) where
   type PRepresentation (PDelayed a) = PDelayed (PRepresentation a)
 
 -- | @since 2.0.0
+instance PlutarchType S.PUnit
+
+-- | @since 2.0.0
 instance PlutarchType S.PBool
 
 -- | @since 2.0.0

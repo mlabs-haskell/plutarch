@@ -1,6 +1,7 @@
 {-# LANGUAGE ConstraintKinds #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -15,22 +16,36 @@ module Plutarch.LedgerApi.Tx
     POutputDatum (..),
     PTxOut (..),
     PRedeemer (..),
+
+    -- * Functions
+    pinlineDatum,
+    ppubKeyHashTxOut,
+    ptxOutPubKey,
+    ptxOutScriptHash,
+    pisPubKeyOut,
+    pisPayToScriptOut,
   )
 where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Coerce (coerce)
+import Optics.Core (re, (%), (^.))
 import Optics.TH (makeFieldLabelsNoPrefix)
 import Plutarch.Backend.Term (Term)
-import Plutarch.LedgerApi.Address (PAddress)
-import Plutarch.LedgerApi.Credential (PScriptHash)
-import Plutarch.LedgerApi.MaybeData (PMaybeData)
+import Plutarch.LedgerApi.Address (PAddress, ppubKeyHashAddress, ptoPubKeyHash, ptoScriptHash)
+import Plutarch.LedgerApi.Credential
+  ( PCredential (PPubKeyCredential, PScriptCredential),
+    PPubKeyHash,
+    PScriptHash,
+  )
+import Plutarch.LedgerApi.MaybeData (PMaybeData (PNothingData))
+import Plutarch.Prelude.Maybe (PMaybe, pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun (pappendString, plengthOfByteString)
-import Plutarch.Primitive.CanData (PCanData, pfromData)
-import Plutarch.Primitive.Con (pcon)
+import Plutarch.Primitive.CanData (PCanData, pencoded, pfromData, ptoData)
+import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
-import Plutarch.Primitive.DerivedFun (pif)
+import Plutarch.Primitive.DerivedFun (pfalse, pif, ptrue)
 import Plutarch.Primitive.Eq ((#==))
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
@@ -46,6 +61,7 @@ import Plutarch.Primitive.Representation (pfundamental, (#))
 import Plutarch.Primitive.Singular
   ( PAsData,
     PBValue,
+    PBool,
     PByteString,
     PData,
     PInteger,
@@ -250,3 +266,74 @@ deriving via
   (PLiftableDataList PTxOut PLA.TxOut)
   instance
     PLiftable PTxOut
+
+-- Functions
+
+-- | Returns the inline datum of an output. Returns 'PNothing' if the output
+-- has no datum or only a datum hash.
+--
+-- @since 2.0.0
+pinlineDatum :: Term PTxOut -> Term (PMaybe PDatum)
+pinlineDatum o = pmatch (o ^. inTerm #ptxOutDatum % re pencoded) $ \case
+  POutputDatum d -> pjust (pfromData d)
+  _ -> pnothing
+
+-- | Returns the public key hash an output is locked by. Returns 'PNothing' if
+-- the output is locked by a script.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:txOutPubKey txOutPubKey>.
+--
+-- @since 2.0.0
+ptxOutPubKey :: Term PTxOut -> Term (PMaybe PPubKeyHash)
+ptxOutPubKey o = ptoPubKeyHash $ o ^. inTerm #ptxOutAddress % re pencoded
+
+-- | Returns the script hash an output is locked by. Returns 'PNothing' if the
+-- output is locked by a public key.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:txOutScriptHash txOutScriptHash>.
+--
+-- @since 2.0.0
+ptxOutScriptHash :: Term PTxOut -> Term (PMaybe PScriptHash)
+ptxOutScriptHash o = ptoScriptHash $ o ^. inTerm #ptxOutAddress % re pencoded
+
+-- | Builds an output locked by a public key, with no staking account, datum
+-- or reference script.
+--
+-- Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:pubKeyHashTxOut pubKeyHashTxOut>.
+--
+-- @since 2.0.0
+ppubKeyHashTxOut :: Term PBValue -> Term (PAsData PPubKeyHash) -> Term PTxOut
+ppubKeyHashTxOut value pkh =
+  pcon $
+    PTxOut
+      (ptoData $ ppubKeyHashAddress pkh)
+      (ptoData value)
+      (ptoData $ pcon PNoOutputDatum)
+      (ptoData $ pcon PNothingData)
+
+-- | Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:isPubKeyOut isPubKeyOut>.
+--
+-- @since 2.0.0
+pisPubKeyOut :: Term PTxOut -> Term PBool
+pisPubKeyOut o = pmatch (credential o) $ \case
+  PPubKeyCredential _ -> ptrue
+  PScriptCredential _ -> pfalse
+
+-- | Corresponds to Plinth's
+-- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:isPayToScriptOut isPayToScriptOut>.
+--
+-- @since 2.0.0
+pisPayToScriptOut :: Term PTxOut -> Term PBool
+pisPayToScriptOut o = pmatch (credential o) $ \case
+  PPubKeyCredential _ -> pfalse
+  PScriptCredential _ -> ptrue
+
+-- Helpers
+
+-- The payment credential of an output.
+credential :: Term PTxOut -> Term PCredential
+credential o = o ^. inTerm #ptxOutAddress % re pencoded % inTerm #paddressCredential % re pencoded

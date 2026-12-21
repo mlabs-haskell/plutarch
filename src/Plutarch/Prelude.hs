@@ -50,6 +50,14 @@ module Plutarch.Prelude
     -- ** Functions
     (S.:~>),
 
+    -- ** Unit
+
+    -- *** Type marker
+    S.PUnit,
+
+    -- *** Canonical value
+    DF.punit,
+
     -- ** Bool
 
     -- *** Type marker
@@ -63,6 +71,7 @@ module Plutarch.Prelude
     DF.pif,
     DF.por,
     DF.pand,
+    DF.pands,
     DF.pnot,
 
     -- ** Byte
@@ -124,12 +133,45 @@ module Plutarch.Prelude
     C.PBList (..),
 
     -- *** Operations
+    List.pnil,
+    List.pcons,
+    List.pnull,
     List.pindex,
     List.plength,
     List.pfind,
+    List.pfindIndices,
+    List.pfilter,
+    List.pany,
+    List.pall,
+    List.pelem,
     List.pcount,
     List.pfoldr,
+    List.pfoldrLazy,
     List.pfoldl,
+    List.pnotElem,
+    List.pelemBy,
+    List.pfindIndex,
+    List.phead,
+    List.ptail,
+    List.plast,
+    List.puniqueElement,
+    List.pcheckSorted,
+    List.psingleton,
+    List.preplicate,
+    List.pmap,
+    List.pconcatMap,
+    List.pmapMaybe,
+    List.pzipWith,
+    List.pappend,
+    List.pconcat,
+    List.preverse,
+    List.prevAppend,
+    List.ptake,
+    List.pdrop,
+    List.ptakeWhile,
+    List.pdropWhile,
+    List.pnub,
+    List.pnubBy,
 
     -- ** Builtin pair
 
@@ -141,9 +183,62 @@ module Plutarch.Prelude
     -- *** Type marker
     S.PBArray,
 
+    -- *** Operations
+    Array.plistToArray,
+    Array.plengthOfArray,
+    Array.pindexArray,
+    Array.pmultiIndexArray,
+
+    -- ** Builtin value
+
+    -- *** Type marker
+    S.PBValue,
+
+    -- *** Operations
+    Value.plookupCoin,
+    Value.pinsertCoin,
+    Value.punionValue,
+    Value.pvalueContains,
+    Value.pscaleValue,
+    Value.ppolicies,
+    Value.pkeepPolicies,
+    Value.pdropPolicies,
+    Value.passetCount,
+    Value.pisZeroValue,
+    Value.pgeqValue,
+    Value.pleqValue,
+    Value.pgtValue,
+    Value.pltValue,
+    Value.pemptyValue,
+    Value.padaSymbol,
+    Value.padaToken,
+    Value.psingletonValue,
+    Value.plovelaceValue,
+    Value.plovelaceOf,
+    Value.psetLovelace,
+    Value.pwithoutLovelace,
+
+    -- ** Map value
+
+    -- *** Type
+    Value.PValue (PValue),
+
+    -- *** Operations
+    Value.ptoValue,
+    Value.pfromValue,
+    Value.pfoldrValue,
+    Value.panyValue,
+    Value.pallValue,
+    Value.pfilterValue,
+    Value.ppolicyTokens,
+
     -- ** Tracing
     Trace.ptraceDebug,
     Trace.ptraceError,
+
+    -- ** Errors
+    Error.pfail,
+    Error.passert,
 
     -- ** Debug
     Debug.PDebug (..),
@@ -169,6 +264,10 @@ module Plutarch.Prelude
     Maybe.pjust,
     Maybe.pisNothing,
     Maybe.pisJust,
+    Maybe.pmaybe,
+    Maybe.pfromMaybe,
+    Maybe.pmapJust,
+    Maybe.passertMaybe,
 
     -- ** Equality
     Eq.PEq (..),
@@ -204,11 +303,40 @@ module Plutarch.Prelude
     Credential.PPubKeyHash (..),
     Credential.PScriptHash (..),
     Credential.PCredential (..),
+    Credential.ppubKeyCredentialData,
+    Credential.pscriptCredentialData,
     Address.PAccountId (..),
     Address.PAddress (..),
+    Address.ppubKeyHashAddress,
+    Address.pscriptHashAddress,
+    Address.ptoPubKeyHash,
+    Address.ptoScriptHash,
     Time.PPosixTime (..),
     MaybeData.PMaybeData (..),
+    MaybeData.pnothingData,
+    MaybeData.pjustData,
+    MaybeData.pisNothingData,
+    MaybeData.pisJustData,
+    MaybeData.pmaybeData,
+    MaybeData.pfromMaybeData,
+    MaybeData.passertMaybeData,
+    MaybeData.pmapJustData,
+    MaybeData.pmaybeDataToMaybe,
+    MaybeData.pmaybeToMaybeData,
     Time.PPosixTimeRange (..),
+    Time.pbefore,
+    Time.pafter,
+    Time.pinterval,
+    Time.pfrom,
+    Time.pto,
+    Time.palways,
+    Time.psingletonTimeRange,
+    Time.pmember,
+    Time.pisEmpty,
+    Time.pcontains,
+    Time.poverlaps,
+    Time.pintersection,
+    Time.phull,
     Tx.PTxId (..),
     Tx.PTxOutRef (..),
     Tx.PDatum (..),
@@ -221,6 +349,28 @@ module Plutarch.Prelude
     Contexts.PColdCommitteeCredential (..),
     RatioData.PRationalData (..),
     AssocMap.PMapData (..),
+    AssocMap.pemptyMap,
+    AssocMap.psingletonMap,
+    AssocMap.pmapFromList,
+    AssocMap.pnullMap,
+    AssocMap.plookupMap,
+    AssocMap.pfindKeyMap,
+    AssocMap.pmemberMap,
+    AssocMap.pinsertMap,
+    AssocMap.pdeleteMap,
+    AssocMap.padjustMap,
+    AssocMap.pupdateMap,
+    AssocMap.palterMap,
+    AssocMap.pmapMap,
+    AssocMap.pmapMapWithKey,
+    AssocMap.pmapMaybeMap,
+    AssocMap.pmapMaybeMapWithKey,
+    AssocMap.pkeysMap,
+    AssocMap.pelemsMap,
+    AssocMap.pfoldrMapWithKey,
+    AssocMap.panyMapWithKey,
+    AssocMap.pallMapWithKey,
+    AssocMap.pfilterMapWithKey,
     Contexts.PCommittee (..),
     Value.PLovelace (..),
     Contexts.PChangedParameters (..),
@@ -234,6 +384,7 @@ module Plutarch.Prelude
     Contexts.PDelegatee (..),
     Contexts.PTxCert (..),
     Value.PCurrencySymbol (..),
+    Value.PTokenName (..),
     Contexts.PVoter (..),
     Contexts.PScriptPurpose (..),
     Contexts.PVote (..),
@@ -244,9 +395,36 @@ module Plutarch.Prelude
     Contexts.PTopTxInfo (..),
     Contexts.PScriptInfo (..),
     Contexts.PScriptContext (..),
+    Contexts.pfindInputByOutRef,
+    Contexts.pspendsOutput,
+    Contexts.pvaluePaidTo,
+    Contexts.pvaluePaidToCredential,
+    Contexts.pvaluePaidToAddress,
+    Contexts.psingleOutputTo,
+    Contexts.psingleOutputToCredential,
+    Contexts.psingleOutputToAddress,
+    Contexts.ptxGuardedBy,
+    Contexts.ptxSignedBy,
+    Contexts.pisTopLevelTx,
+    Contexts.pfindOwnInput,
+    Contexts.pgetContinuingOutputs,
+    Contexts.pvalueSpent,
+    Contexts.pvalueProduced,
+    Contexts.pfindContinuingOutputs,
+    Contexts.pownCurrencySymbol,
+    Contexts.pguardingTopTxInfo,
+    Contexts.pfindDatum,
+    Contexts.pfindDatumHash,
+    Tx.pinlineDatum,
+    Tx.ppubKeyHashTxOut,
+    Tx.ptxOutPubKey,
+    Tx.ptxOutScriptHash,
+    Tx.pisPubKeyOut,
+    Tx.pisPayToScriptOut,
 
     -- * Optics
     CanData.pencoded,
+    CanData.pforgetData,
     Match.pmatching,
     Con.inTerm,
     Con.pover,
@@ -268,6 +446,7 @@ import Plutarch.LedgerApi.Ratio qualified as RatioData
 import Plutarch.LedgerApi.Time qualified as Time
 import Plutarch.LedgerApi.Tx qualified as Tx
 import Plutarch.LedgerApi.Value qualified as Value
+import Plutarch.Prelude.Array qualified as Array
 import Plutarch.Prelude.List qualified as List
 import Plutarch.Prelude.Maybe qualified as Maybe
 import Plutarch.Prelude.Ratio qualified as Ratio
@@ -279,6 +458,7 @@ import Plutarch.Primitive.Con qualified as Con
 import Plutarch.Primitive.Debug qualified as Debug
 import Plutarch.Primitive.DerivedFun qualified as DF
 import Plutarch.Primitive.Eq qualified as Eq
+import Plutarch.Primitive.Error qualified as Error
 import Plutarch.Primitive.Function qualified as Function
 import Plutarch.Primitive.Liftable qualified as Lift
 import Plutarch.Primitive.Match qualified as Match

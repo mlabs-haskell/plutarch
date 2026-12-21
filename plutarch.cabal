@@ -59,7 +59,6 @@ common test-lang
 library
   import:          lang
   exposed-modules:
-    Plutarch.Array
     Plutarch.Backend.ANF
     Plutarch.Backend.AST
     Plutarch.Backend.Compile
@@ -85,6 +84,7 @@ library
     Plutarch.LedgerApi.Tx
     Plutarch.LedgerApi.Value
     Plutarch.Prelude
+    Plutarch.Prelude.Array
     Plutarch.Prelude.List
     Plutarch.Prelude.Maybe
     Plutarch.Prelude.Ratio
@@ -96,6 +96,7 @@ library
     Plutarch.Primitive.Debug
     Plutarch.Primitive.DerivedFun
     Plutarch.Primitive.Eq
+    Plutarch.Primitive.Error
     Plutarch.Primitive.Function
     Plutarch.Primitive.Liftable
     Plutarch.Primitive.Match
@@ -106,6 +107,7 @@ library
     Plutarch.Primitive.Term
     Plutarch.Primitive.Trace
     Plutarch.Primitive.Validate
+    Plutarch.PullArray
     Plutarch.Test.Golden
     Plutarch.Test.Laws
     Plutarch.Test.Poly
@@ -173,6 +175,19 @@ library optics-plated
   build-depends:   optics-core
   hs-source-dirs:  optics-plated
 
+library examples
+  import:          lang
+  exposed-modules: Plutarch.Examples.EnglishAuction
+  build-depends:
+    , bytestring
+    , optics-core
+    , optics-th
+    , plutarch
+    , plutus-core
+    , text
+
+  hs-source-dirs:  examples
+
 test-suite compilation
   import:         test-lang
   type:           exitcode-stdio-1.0
@@ -214,6 +229,20 @@ test-suite ledger
     , plutus-tx
     , QuickCheck
     , tasty-quickcheck
+
+test-suite examples-test
+  import:         test-lang
+  type:           exitcode-stdio-1.0
+  main-is:        Main.hs
+  hs-source-dirs: test/examples
+  build-depends:
+    , bytestring
+    , examples
+    , plutus-core
+    , plutus-ledger-api
+    , plutus-tx
+    , tasty-hunit
+    , text
 
 test-suite optics
   import:         test-lang

@@ -2,12 +2,25 @@
 {-# LANGUAGE TemplateHaskell #-}
 
 module Plutarch.Prelude.Maybe
-  ( PMaybe (..),
+  ( -- * Type
+    PMaybe (..),
+
+    -- * Construction
     pnothing,
     pjust,
+
+    -- * Queries
     pisNothing,
     pisJust,
+
+    -- * Elimination
+    pmaybe,
+    pfromMaybe,
+    passertMaybe,
     punsafeFromJust,
+
+    -- * Transformation
+    pmapJust,
   )
 where
 
@@ -17,11 +30,12 @@ import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pfalse, ptrue)
+import Plutarch.Primitive.Error (pfail)
 import Plutarch.Primitive.Liftable (pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Ord (POrd (ple, plt))
 import Plutarch.Primitive.Representation (PlutarchType, (#))
-import Plutarch.Primitive.Singular (PBool)
+import Plutarch.Primitive.Singular (PBool, PString)
 import Plutarch.Primitive.Term (perror, plam')
 import Plutarch.TH.Strategy
   ( Strategy (SOP),
@@ -86,7 +100,48 @@ pisJust t = pmatch t $ \case
   PNothing -> pfalse
   PJust _ -> ptrue
 
--- | @since 2.0.0
+-- | Applies the function to the value inside a 'PJust'. Returns the default on
+-- 'PNothing'.
+--
+-- @since 2.0.0
+pmaybe ::
+  forall (a :: Type) (b :: Type).
+  (PlutarchType a, PlutarchType b) =>
+  Term b ->
+  (Term a -> Term b) ->
+  Term (PMaybe a) ->
+  Term b
+pmaybe def f t = pmatch t $ \case
+  PNothing -> def
+  PJust x -> f x
+
+-- | Returns the value inside a 'PJust', or the default on 'PNothing'.
+--
+-- @since 2.0.0
+pfromMaybe ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term a ->
+  Term (PMaybe a) ->
+  Term a
+pfromMaybe def = pmaybe def id
+
+-- | Applies the function to the value inside a 'PJust', keeping 'PNothing' as
+-- is.
+--
+-- @since 2.0.0
+pmapJust ::
+  forall (a :: Type) (b :: Type).
+  (PlutarchType a, PlutarchType b) =>
+  (Term a -> Term b) ->
+  Term (PMaybe a) ->
+  Term (PMaybe b)
+pmapJust f = pmaybe pnothing $ pjust . f
+
+-- | Returns the value inside a 'PJust'. Fails without a message on
+-- 'PNothing'.
+--
+-- @since 2.0.0
 punsafeFromJust ::
   forall (a :: Type).
   (PlutarchType a) =>
@@ -94,4 +149,18 @@ punsafeFromJust ::
   Term a
 punsafeFromJust t = pmatch t $ \case
   PNothing -> perror
+  PJust x -> x
+
+-- | Returns the value inside a 'PJust'. Fails with the message on 'PNothing',
+-- as 'pfail'.
+--
+-- @since 2.0.0
+passertMaybe ::
+  forall (a :: Type).
+  (PlutarchType a) =>
+  Term PString ->
+  Term (PMaybe a) ->
+  Term a
+passertMaybe msg t = pmatch t $ \case
+  PNothing -> pfail msg
   PJust x -> x
