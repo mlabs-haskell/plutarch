@@ -31,7 +31,7 @@ case
                             case
                               (
                                 case
-                                  (UnConstrData # c)
+                                  (UnConstrData # a)
                                   [\e _ -> case e [False :: Bool, True :: Bool]]
                               )
                               ["false" :: String, "true" :: String]
@@ -47,7 +47,7 @@ case
                                 case
                                   (
                                     case
-                                      (UnConstrData # a)
+                                      (UnConstrData # c)
                                       [ \f _ ->
                                           case f [False :: Bool, True :: Bool]
                                       ]
