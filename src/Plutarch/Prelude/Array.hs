@@ -5,8 +5,8 @@
 --
 -- @since 2.0.0
 module Plutarch.Prelude.Array
-  ( plistToArray,
-    plengthOfArray,
+  ( BF.plistToArray,
+    BF.plengthOfArray,
     pindexArray,
     punsafeIndexArray,
     pmultiIndexArray,
@@ -21,30 +21,10 @@ import Plutarch.Prelude.Maybe (PMaybe, pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Primitive.Composite (PBList)
 import Plutarch.Primitive.DerivedFun (pif)
-import Plutarch.Primitive.Function (plam1)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Ord ((#<))
 import Plutarch.Primitive.Representation (PlutarchType, (#))
-import Plutarch.Primitive.Singular (PBArray, PNatural)
-
--- | Builds an array from a list. Takes time linear in the length of the list.
---
--- @since 2.0.0
-plistToArray ::
-  forall (a :: Type).
-  (PlutarchType a) =>
-  Term (PBList a) ->
-  Term (PBArray a)
-plistToArray xs = BF.plistToArray # xs
-
--- | Returns the number of elements in an array.
---
--- @since 2.0.0
-plengthOfArray ::
-  forall (a :: Type).
-  (PlutarchType a) =>
-  Term (PBArray a) ->
-  Term PNatural
-plengthOfArray arr = BF.plengthOfArray # arr
+import Plutarch.Primitive.Singular (PBArray, PNatural, (:~>))
 
 -- | Returns the element at the given (zero-indexed) position. Returns
 -- 'PNothing' if the position is out of bounds.
@@ -53,10 +33,9 @@ plengthOfArray arr = BF.plengthOfArray # arr
 pindexArray ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (PBArray a) ->
-  Term PNatural ->
-  Term (PMaybe a)
-pindexArray arr i = pif (i #< plengthOfArray arr) (pjust $ punsafeIndexArray arr i) pnothing
+  Term (PBArray a :~> PNatural :~> PMaybe a)
+pindexArray = plam2 $ \arr i ->
+  pif (i #< BF.plengthOfArray # arr) (pjust $ punsafeIndexArray # arr # i) pnothing
 
 -- | Returns the element at the given (zero-indexed) position.
 --
@@ -67,11 +46,8 @@ pindexArray arr i = pif (i #< plengthOfArray arr) (pjust $ punsafeIndexArray arr
 -- @since 2.0.0
 punsafeIndexArray ::
   forall (a :: Type).
-  (PlutarchType a) =>
-  Term (PBArray a) ->
-  Term PNatural ->
-  Term a
-punsafeIndexArray arr i = BF.pindexArray # arr # i
+  Term (PBArray a :~> PNatural :~> a)
+punsafeIndexArray = BF.pindexArray
 
 -- | Returns the elements at the given (zero-indexed) positions, in the order of
 -- the positions. Returns 'PNothing' if any position is out of bounds.
@@ -80,20 +56,19 @@ punsafeIndexArray arr i = BF.pindexArray # arr # i
 pmultiIndexArray ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (PBArray a) ->
-  Term (PBList PNatural) ->
-  Term (PMaybe (PBList a))
-pmultiIndexArray arr ixs =
+  Term (PBArray a :~> PBList PNatural :~> PMaybe (PBList a))
+pmultiIndexArray = plam2 $ \arr ixs ->
   -- The length is computed once, rather than for every position.
   -- TODO: Consider moving loop-invariant binds out of loops in the backend, so
   -- that this explicit binding isn't needed. To stay sound for binds that can
   -- fail or are expensive, evaluate them on the first iteration and pass them
   -- on to the rest, rather than before the loop.
+  -- See https://github.com/mlabs-haskell/plutarch/issues/121
   plam1
     ( \len ->
-        pif (pall (#< len) ixs) (pjust $ punsafeMultiIndexArray arr ixs) pnothing
+        pif (pall # plam1 (#< len) # ixs) (pjust $ punsafeMultiIndexArray # arr # ixs) pnothing
     )
-    # plengthOfArray arr
+    # (BF.plengthOfArray # arr)
 
 -- | Returns the elements at the given (zero-indexed) positions, in the order of
 -- the positions.
@@ -105,8 +80,5 @@ pmultiIndexArray arr ixs =
 -- @since 2.0.0
 punsafeMultiIndexArray ::
   forall (a :: Type).
-  (PlutarchType a) =>
-  Term (PBArray a) ->
-  Term (PBList PNatural) ->
-  Term (PBList a)
-punsafeMultiIndexArray arr ixs = BF.pmultiIndexArray # arr # ixs
+  Term (PBArray a :~> PBList PNatural :~> PBList a)
+punsafeMultiIndexArray = BF.pmultiIndexArray

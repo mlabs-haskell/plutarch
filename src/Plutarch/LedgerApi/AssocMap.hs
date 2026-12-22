@@ -52,7 +52,7 @@ import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (PDebug (pdebug), pshow)
 import Plutarch.Primitive.DerivedFun (pfalse, pif, ptrue)
 import Plutarch.Primitive.Eq ((#==))
-import Plutarch.Primitive.Function (plam1)
+import Plutarch.Primitive.Function (plam1, plam2, plam3)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell),
     PLiftableData (PLiftableData),
@@ -63,9 +63,9 @@ import Plutarch.Primitive.Liftable
 import Plutarch.Primitive.Match (PMatch (pmatch'), pmatch)
 import Plutarch.Primitive.Representation
   ( PlutarchType (PRepresentation),
-    pfundamental,
     punsafeSecondary,
     (#),
+    (#$),
   )
 import Plutarch.Primitive.Singular (PAsData, PBool, PData, (:~>))
 import Plutarch.Primitive.Term (pfix, plam', punsafeCoerce)
@@ -168,12 +168,12 @@ pemptyMap = punsafeSecondary . pconstant @PData $ PLCData.Map []
 psingletonMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  Term k ->
-  Term v ->
-  Term (PMapData k v)
-psingletonMap k v =
-  punsafeMapFromList $
-    pcons (pcon $ PBPair (ptoData k) (ptoData v)) (punsafeCoerce $ pnil @(PBPair PData PData))
+  Term (k :~> v :~> PMapData k v)
+psingletonMap = plam2 $ \k v ->
+  punsafeMapFromList
+    #$ pcons
+    # pcon (PBPair (ptoData k) (ptoData v))
+    # punsafeCoerce (pnil @(PBPair PData PData))
 
 -- | Builds a map from a list of entries. Returns 'PNothing' if a key appears
 -- more than once. Keys are compared by their data encoding.
@@ -191,16 +191,15 @@ psingletonMap k v =
 -- @since 2.0.0
 pmapFromList ::
   forall (k :: Type) (v :: Type).
-  Term (PBList (PBPair (PAsData k) (PAsData v))) ->
-  Term (PMaybe (PMapData k v))
-pmapFromList entries = pif (go # entries) (pjust $ punsafeMapFromList entries) pnothing
+  Term (PBList (PBPair (PAsData k) (PAsData v)) :~> PMaybe (PMapData k v))
+pmapFromList = plam1 $ \entries -> pif (go # entries) (pjust $ punsafeMapFromList # entries) pnothing
   where
     -- Checks that no entry's key appears again later in the list.
     go :: Term (PBList (PBPair (PAsData k) (PAsData v)) :~> PBool)
     go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> ptrue
       PBCons entry rest -> pmatch entry $ \(PBPair k _) ->
-        pif (pany (\other -> pmatch other $ \(PBPair k' _) -> k' #== k) rest) pfalse (self # rest)
+        pif (pany # plam1 (\other -> pmatch other $ \(PBPair k' _) -> k' #== k) # rest) pfalse (self # rest)
 
 -- | Builds a map from a list of entries without checking that no key appears
 -- more than once. If one does, the map isn't well-defined.
@@ -211,9 +210,8 @@ pmapFromList entries = pif (go # entries) (pjust $ punsafeMapFromList entries) p
 -- @since 2.0.0
 punsafeMapFromList ::
   forall (k :: Type) (v :: Type).
-  Term (PBList (PBPair (PAsData k) (PAsData v))) ->
-  Term (PMapData k v)
-punsafeMapFromList entries = punsafeSecondary . pfundamental $ pmapData # entries
+  Term (PBList (PBPair (PAsData k) (PAsData v)) :~> PMapData k v)
+punsafeMapFromList = punsafeCoerce pmapData
 
 -- Query
 
@@ -223,8 +221,8 @@ punsafeMapFromList entries = punsafeSecondary . pfundamental $ pmapData # entrie
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-tx/PlutusTx-Data-AssocMap.html#v:null null>.
 --
 -- @since 2.0.0
-pnullMap :: forall (k :: Type) (v :: Type). Term (PMapData k v) -> Term PBool
-pnullMap m = pmatch m $ \(PMapData entries) -> pnull entries
+pnullMap :: forall (k :: Type) (v :: Type). Term (PMapData k v :~> PBool)
+pnullMap = plam1 $ \m -> pmatch m $ \(PMapData entries) -> pnull # entries
 
 -- | Returns the value at the given key. Returns 'PNothing' if not present. If
 -- the key appears more than once, returns the value of the first entry.
@@ -236,11 +234,9 @@ pnullMap m = pmatch m $ \(PMapData entries) -> pnull entries
 plookupMap ::
   forall (k :: Type) (v :: Type).
   (PCanData v) =>
-  Term (PAsData k) ->
-  Term (PMapData k v) ->
-  Term (PMaybe v)
-plookupMap key m = pmatch m $ \(PMapData entries) ->
-  pmatch (pfind (\entry -> pmatch entry $ \(PBPair k _) -> k #== key) entries) $ \case
+  Term (PAsData k :~> PMapData k v :~> PMaybe v)
+plookupMap = plam2 $ \key m -> pmatch m $ \(PMapData entries) ->
+  pmatch (pfind # plam1 (\entry -> pmatch entry $ \(PBPair k _) -> k #== key) # entries) $ \case
     PJust entry -> pmatch entry $ \(PBPair _ v) -> pjust $ pfromData v
     PNothing -> pnothing
 
@@ -251,11 +247,9 @@ plookupMap key m = pmatch m $ \(PMapData entries) ->
 pfindKeyMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k) =>
-  Term (PAsData v) ->
-  Term (PMapData k v) ->
-  Term (PMaybe k)
-pfindKeyMap value m = pmatch m $ \(PMapData entries) ->
-  pmatch (pfind (\entry -> pmatch entry $ \(PBPair _ v) -> v #== value) entries) $ \case
+  Term (PAsData v :~> PMapData k v :~> PMaybe k)
+pfindKeyMap = plam2 $ \value m -> pmatch m $ \(PMapData entries) ->
+  pmatch (pfind # plam1 (\entry -> pmatch entry $ \(PBPair _ v) -> v #== value) # entries) $ \case
     PJust entry -> pmatch entry $ \(PBPair k _) -> pjust $ pfromData k
     PNothing -> pnothing
 
@@ -265,9 +259,9 @@ pfindKeyMap value m = pmatch m $ \(PMapData entries) ->
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-tx/PlutusTx-Data-AssocMap.html#v:member member>.
 --
 -- @since 2.0.0
-pmemberMap :: forall (k :: Type) (v :: Type). Term (PAsData k) -> Term (PMapData k v) -> Term PBool
-pmemberMap key m = pmatch m $ \(PMapData entries) ->
-  pany (\entry -> pmatch entry $ \(PBPair k _) -> k #== key) entries
+pmemberMap :: forall (k :: Type) (v :: Type). Term (PAsData k :~> PMapData k v :~> PBool)
+pmemberMap = plam2 $ \key m -> pmatch m $ \(PMapData entries) ->
+  pany # plam1 (\entry -> pmatch entry $ \(PBPair k _) -> k #== key) # entries
 
 -- Modification
 
@@ -281,14 +275,10 @@ pmemberMap key m = pmatch m $ \(PMapData entries) ->
 pinsertMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  Term (PAsData k) ->
-  Term v ->
-  Term (PMapData k v) ->
-  Term (PMapData k v)
-pinsertMap key value = modifyMap key (\_ _ rest -> pcons new rest) (pcons new)
-  where
-    new :: Term (PBPair (PAsData k) (PAsData v))
-    new = pcon $ PBPair key (ptoData value)
+  Term (PAsData k :~> v :~> PMapData k v :~> PMapData k v)
+pinsertMap = plam3 $ \key value ->
+  let new = pcon $ PBPair key (ptoData value)
+   in modifyMap key (\_ _ rest -> pcons # new # rest) (pcons # new #)
 
 -- | Removes the entry with the given key. Returns the map unchanged if there is
 -- none.
@@ -299,10 +289,8 @@ pinsertMap key value = modifyMap key (\_ _ rest -> pcons new rest) (pcons new)
 -- @since 2.0.0
 pdeleteMap ::
   forall (k :: Type) (v :: Type).
-  Term (PAsData k) ->
-  Term (PMapData k v) ->
-  Term (PMapData k v)
-pdeleteMap key = modifyMap key (\_ _ rest -> rest) id
+  Term (PAsData k :~> PMapData k v :~> PMapData k v)
+pdeleteMap = plam2 $ \key -> modifyMap key (\_ _ rest -> rest) id
 
 -- | Applies the function to the value at the given key. Returns the map
 -- unchanged if there is no entry with the key.
@@ -311,12 +299,9 @@ pdeleteMap key = modifyMap key (\_ _ rest -> rest) id
 padjustMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  (Term v -> Term v) ->
-  Term (PAsData k) ->
-  Term (PMapData k v) ->
-  Term (PMapData k v)
-padjustMap f key =
-  modifyMap key (\k v rest -> pcons (pcon $ PBPair k $ ptoData $ f $ pfromData v) rest) id
+  Term ((PAsData v :~> v) :~> PAsData k :~> PMapData k v :~> PMapData k v)
+padjustMap = plam3 $ \f key ->
+  modifyMap key (\k v rest -> pcons # pcon (PBPair k $ ptoData $ f # v) # rest) id
 
 -- | Applies the function to the value at the given key, replacing the value
 -- with the result, or removing the entry if the result is 'PNothing'. Returns
@@ -326,14 +311,11 @@ padjustMap f key =
 pupdateMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  (Term v -> Term (PMaybe v)) ->
-  Term (PAsData k) ->
-  Term (PMapData k v) ->
-  Term (PMapData k v)
-pupdateMap f key = modifyMap key found id
+  Term ((PAsData v :~> PMaybe v) :~> PAsData k :~> PMapData k v :~> PMapData k v)
+pupdateMap = plam3 $ \f key -> modifyMap key (found f) id
   where
-    found k v rest = pmatch (f $ pfromData v) $ \case
-      PJust v' -> pcons (pcon $ PBPair k $ ptoData v') rest
+    found f k v rest = pmatch (f # v) $ \case
+      PJust v' -> pcons # pcon (PBPair k $ ptoData v') # rest
       PNothing -> rest
 
 -- | Sets the entry at the given key from the function, which gets the current
@@ -345,18 +327,13 @@ pupdateMap f key = modifyMap key found id
 palterMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  (Term (PMaybe v) -> Term (PMaybe v)) ->
-  Term (PAsData k) ->
-  Term (PMapData k v) ->
-  Term (PMapData k v)
-palterMap f key =
-  modifyMap key (\k v rest -> set k (f' # pjust (pfromData v)) rest) (set key $ f' # pnothing)
+  Term ((PMaybe (PAsData v) :~> PMaybe v) :~> PAsData k :~> PMapData k v :~> PMapData k v)
+palterMap = plam3 $ \f key ->
+  modifyMap key (\k v rest -> set k (f # pjust v) rest) (set key $ f # pnothing)
   where
-    -- Used twice above, so we pass it as one shared lambda.
-    f' = plam1 f
     -- Puts an entry with the key in front of the entries if there is a value.
     set k mv entries = pmatch mv $ \case
-      PJust v' -> pcons (pcon $ PBPair k $ ptoData v') entries
+      PJust v' -> pcons # pcon (PBPair k $ ptoData v') # entries
       PNothing -> entries
 
 -- Conversion
@@ -367,9 +344,9 @@ palterMap f key =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-tx/PlutusTx-Data-AssocMap.html#v:keys keys>.
 --
 -- @since 2.0.0
-pkeysMap :: forall (k :: Type) (v :: Type). Term (PMapData k v) -> Term (PBList (PAsData k))
-pkeysMap m = pmatch m $ \(PMapData entries) ->
-  pfoldr (\entry acc -> pmatch entry $ \(PBPair k _) -> pcons k acc) pnilData entries
+pkeysMap :: forall (k :: Type) (v :: Type). Term (PMapData k v :~> PBList (PAsData k))
+pkeysMap = plam1 $ \m -> pmatch m $ \(PMapData entries) ->
+  pfoldr # plam2 (\entry acc -> pmatch entry $ \(PBPair k _) -> pcons # k # acc) # pnilData # entries
 
 -- | Returns the values of a map, in the order they are stored.
 --
@@ -377,9 +354,9 @@ pkeysMap m = pmatch m $ \(PMapData entries) ->
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-tx/PlutusTx-Data-AssocMap.html#v:elems elems>.
 --
 -- @since 2.0.0
-pelemsMap :: forall (k :: Type) (v :: Type). Term (PMapData k v) -> Term (PBList (PAsData v))
-pelemsMap m = pmatch m $ \(PMapData entries) ->
-  pfoldr (\entry acc -> pmatch entry $ \(PBPair _ v) -> pcons v acc) pnilData entries
+pelemsMap :: forall (k :: Type) (v :: Type). Term (PMapData k v :~> PBList (PAsData v))
+pelemsMap = plam1 $ \m -> pmatch m $ \(PMapData entries) ->
+  pfoldr # plam2 (\entry acc -> pmatch entry $ \(PBPair _ v) -> pcons # v # acc) # pnilData # entries
 
 -- Iteration
 
@@ -389,13 +366,10 @@ pelemsMap m = pmatch m $ \(PMapData entries) ->
 -- @since 2.0.0
 pfoldrMapWithKey ::
   forall (k :: Type) (v :: Type) (b :: Type).
-  (PCanData k, PCanData v, PlutarchType b) =>
-  (Term k -> Term v -> Term b -> Term b) ->
-  Term b ->
-  Term (PMapData k v) ->
-  Term b
-pfoldrMapWithKey f acc m = pmatch m $ \(PMapData entries) ->
-  pfoldr (\entry acc' -> withEntry entry $ \k v -> f k v acc') acc entries
+  (PlutarchType b) =>
+  Term ((PAsData k :~> PAsData v :~> b :~> b) :~> b :~> PMapData k v :~> b)
+pfoldrMapWithKey = plam3 $ \f acc m -> pmatch m $ \(PMapData entries) ->
+  pfoldr # plam2 (\entry acc' -> pmatch entry $ \(PBPair k v) -> f # k # v # acc') # acc # entries
 
 -- | Checks whether any entry of a map satisfies the predicate. Stops at the
 -- first one that does.
@@ -403,12 +377,9 @@ pfoldrMapWithKey f acc m = pmatch m $ \(PMapData entries) ->
 -- @since 2.0.0
 panyMapWithKey ::
   forall (k :: Type) (v :: Type).
-  (PCanData k, PCanData v) =>
-  (Term k -> Term v -> Term PBool) ->
-  Term (PMapData k v) ->
-  Term PBool
-panyMapWithKey p m = pmatch m $ \(PMapData entries) ->
-  pany (`withEntry` p) entries
+  Term ((PAsData k :~> PAsData v :~> PBool) :~> PMapData k v :~> PBool)
+panyMapWithKey = plam2 $ \p m -> pmatch m $ \(PMapData entries) ->
+  pany # plam1 (\entry -> pmatch entry $ \(PBPair k v) -> p # k # v) # entries
 
 -- | Checks whether every entry of a map satisfies the predicate. Stops at the
 -- first one that doesn't.
@@ -416,24 +387,18 @@ panyMapWithKey p m = pmatch m $ \(PMapData entries) ->
 -- @since 2.0.0
 pallMapWithKey ::
   forall (k :: Type) (v :: Type).
-  (PCanData k, PCanData v) =>
-  (Term k -> Term v -> Term PBool) ->
-  Term (PMapData k v) ->
-  Term PBool
-pallMapWithKey p m = pmatch m $ \(PMapData entries) ->
-  pall (`withEntry` p) entries
+  Term ((PAsData k :~> PAsData v :~> PBool) :~> PMapData k v :~> PBool)
+pallMapWithKey = plam2 $ \p m -> pmatch m $ \(PMapData entries) ->
+  pall # plam1 (\entry -> pmatch entry $ \(PBPair k v) -> p # k # v) # entries
 
 -- | Keeps only the entries of a map that satisfy the predicate.
 --
 -- @since 2.0.0
 pfilterMapWithKey ::
   forall (k :: Type) (v :: Type).
-  (PCanData k, PCanData v) =>
-  (Term k -> Term v -> Term PBool) ->
-  Term (PMapData k v) ->
-  Term (PMapData k v)
-pfilterMapWithKey p m = pmatch m $ \(PMapData entries) ->
-  punsafeMapFromList $ pfilter (`withEntry` p) entries
+  Term ((PAsData k :~> PAsData v :~> PBool) :~> PMapData k v :~> PMapData k v)
+pfilterMapWithKey = plam2 $ \p m -> pmatch m $ \(PMapData entries) ->
+  punsafeMapFromList #$ pfilter # plam1 (\entry -> pmatch entry $ \(PBPair k v) -> p # k # v) # entries
 
 -- Transformation
 
@@ -445,11 +410,10 @@ pfilterMapWithKey p m = pmatch m $ \(PMapData entries) ->
 -- @since 2.0.0
 pmapMap ::
   forall (k :: Type) (v :: Type) (w :: Type).
-  (PCanData k, PCanData v, PCanData w) =>
-  (Term v -> Term w) ->
-  Term (PMapData k v) ->
-  Term (PMapData k w)
-pmapMap f = transformMap $ \k v rest -> pcons (pcon $ PBPair k $ ptoData $ f $ pfromData v) rest
+  (PCanData k, PCanData w) =>
+  Term ((PAsData v :~> w) :~> PMapData k v :~> PMapData k w)
+pmapMap = plam2 $ \f -> transformMap $ \k v rest ->
+  pcons # pcon (PBPair k $ ptoData $ f # v) # rest
 
 -- | Applies the function to every entry of a map, replacing its value with the
 -- result.
@@ -460,12 +424,10 @@ pmapMap f = transformMap $ \k v rest -> pcons (pcon $ PBPair k $ ptoData $ f $ p
 -- @since 2.0.0
 pmapMapWithKey ::
   forall (k :: Type) (v :: Type) (w :: Type).
-  (PCanData k, PCanData v, PCanData w) =>
-  (Term k -> Term v -> Term w) ->
-  Term (PMapData k v) ->
-  Term (PMapData k w)
-pmapMapWithKey f = transformMap $ \k v rest ->
-  pcons (pcon $ PBPair k $ ptoData $ f (pfromData k) (pfromData v)) rest
+  (PCanData k, PCanData w) =>
+  Term ((PAsData k :~> PAsData v :~> w) :~> PMapData k v :~> PMapData k w)
+pmapMapWithKey = plam2 $ \f -> transformMap $ \k v rest ->
+  pcons # pcon (PBPair k $ ptoData $ f # k # v) # rest
 
 -- | Applies the function to every value of a map, replacing the value with the
 -- result, or removing the entry if the result is 'PNothing'.
@@ -476,12 +438,10 @@ pmapMapWithKey f = transformMap $ \k v rest ->
 -- @since 2.0.0
 pmapMaybeMap ::
   forall (k :: Type) (v :: Type) (w :: Type).
-  (PCanData k, PCanData v, PCanData w) =>
-  (Term v -> Term (PMaybe w)) ->
-  Term (PMapData k v) ->
-  Term (PMapData k w)
-pmapMaybeMap f = transformMap $ \k v rest -> pmatch (f $ pfromData v) $ \case
-  PJust w -> pcons (pcon $ PBPair k $ ptoData w) rest
+  (PCanData k, PCanData w) =>
+  Term ((PAsData v :~> PMaybe w) :~> PMapData k v :~> PMapData k w)
+pmapMaybeMap = plam2 $ \f -> transformMap $ \k v rest -> pmatch (f # v) $ \case
+  PJust w -> pcons # pcon (PBPair k $ ptoData w) # rest
   PNothing -> rest
 
 -- | Applies the function to every entry of a map, replacing its value with the
@@ -493,23 +453,13 @@ pmapMaybeMap f = transformMap $ \k v rest -> pmatch (f $ pfromData v) $ \case
 -- @since 2.0.0
 pmapMaybeMapWithKey ::
   forall (k :: Type) (v :: Type) (w :: Type).
-  (PCanData k, PCanData v, PCanData w) =>
-  (Term k -> Term v -> Term (PMaybe w)) ->
-  Term (PMapData k v) ->
-  Term (PMapData k w)
-pmapMaybeMapWithKey f = transformMap $ \k v rest -> pmatch (f (pfromData k) (pfromData v)) $ \case
-  PJust w -> pcons (pcon $ PBPair k $ ptoData w) rest
+  (PCanData k, PCanData w) =>
+  Term ((PAsData k :~> PAsData v :~> PMaybe w) :~> PMapData k v :~> PMapData k w)
+pmapMaybeMapWithKey = plam2 $ \f -> transformMap $ \k v rest -> pmatch (f # k # v) $ \case
+  PJust w -> pcons # pcon (PBPair k $ ptoData w) # rest
   PNothing -> rest
 
 -- Helpers
-
-withEntry ::
-  forall (k :: Type) (v :: Type) (r :: Type).
-  (PCanData k, PCanData v, PlutarchType r) =>
-  Term (PBPair (PAsData k) (PAsData v)) ->
-  (Term k -> Term v -> Term r) ->
-  Term r
-withEntry entry f = pmatch entry $ \(PBPair k v) -> f (pfromData k) (pfromData v)
 
 -- Rebuilds the entries up to the one with the given key, and replaces that
 -- entry and the ones after it with what 'found' returns, given the entry's key,
@@ -526,7 +476,7 @@ modifyMap ::
   (Term (PBList (PBPair (PAsData k) (PAsData v))) -> Term (PBList (PBPair (PAsData k) (PAsData v)))) ->
   Term (PMapData k v) ->
   Term (PMapData k v)
-modifyMap key found missing m = pmatch m $ \(PMapData entries) -> punsafeMapFromList $ go # entries
+modifyMap key found missing m = pmatch m $ \(PMapData entries) -> punsafeMapFromList #$ go # entries
   where
     go :: Term (PBList (PBPair (PAsData k) (PAsData v)) :~> PBList (PBPair (PAsData k) (PAsData v)))
     go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
@@ -534,7 +484,7 @@ modifyMap key found missing m = pmatch m $ \(PMapData entries) -> punsafeMapFrom
       -- rather than constructing one.
       PBNil -> missing xs
       PBCons entry rest -> pmatch entry $ \(PBPair k v) ->
-        pif (k #== key) (found k v rest) (pcons entry $ self # rest)
+        pif (k #== key) (found k v rest) (pcons # entry #$ self # rest)
 
 -- Rebuilds every entry with 'step', given the entry's key, its value and the
 -- rebuilt rest of the entries. 'step' must use the rest exactly once on each
@@ -548,7 +498,7 @@ transformMap ::
   ) ->
   Term (PMapData k v) ->
   Term (PMapData k w)
-transformMap step m = pmatch m $ \(PMapData entries) -> punsafeMapFromList $ go # entries
+transformMap step m = pmatch m $ \(PMapData entries) -> punsafeMapFromList #$ go # entries
   where
     go :: Term (PBList (PBPair (PAsData k) (PAsData v)) :~> PBList (PBPair (PAsData k) (PAsData w)))
     go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case

@@ -44,6 +44,7 @@ import Plutarch.Primitive.CanData (PCanData, pencoded, pfromData, ptoData)
 import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pand, pfalse, pif, pnot, por, ptrue)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableDataList (PLiftableDataList),
@@ -58,7 +59,7 @@ import Plutarch.Primitive.Representation
     punsafeSecondary,
     (#),
   )
-import Plutarch.Primitive.Singular (PAsData, PBool, PInteger)
+import Plutarch.Primitive.Singular (PAsData, PBool, PInteger, (:~>))
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
@@ -142,8 +143,8 @@ deriving via
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:before before>.
 --
 -- @since 2.0.0
-pbefore :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
-pbefore t range = pmatch (lower range) $ \case
+pbefore :: Term (PPosixTime :~> PPosixTimeRange :~> PBool)
+pbefore = plam2 $ \t range -> pmatch (lower range) $ \case
   PJustData from -> pfundamental t #< time from
   PNothingData -> pfalse
 
@@ -157,8 +158,8 @@ pbefore t range = pmatch (lower range) $ \case
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:after after>.
 --
 -- @since 2.0.0
-pafter :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
-pafter t range = pmatch (upper range) $ \case
+pafter :: Term (PPosixTime :~> PPosixTimeRange :~> PBool)
+pafter = plam2 $ \t range -> pmatch (upper range) $ \case
   PJustData to -> time to #<= pfundamental t
   PNothingData -> pfalse
 
@@ -171,8 +172,8 @@ pafter t range = pmatch (upper range) $ \case
 -- the second time is excluded.
 --
 -- @since 2.0.0
-pinterval :: Term PPosixTime -> Term PPosixTime -> Term PPosixTimeRange
-pinterval from to = mkRange (bound from) (bound to)
+pinterval :: Term (PPosixTime :~> PPosixTime :~> PPosixTimeRange)
+pinterval = plam2 $ \from to -> mkRange (bound from) (bound to)
 
 -- | Builds the range of all times at or after the given one.
 --
@@ -180,14 +181,14 @@ pinterval from to = mkRange (bound from) (bound to)
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:from from>.
 --
 -- @since 2.0.0
-pfrom :: Term PPosixTime -> Term PPosixTimeRange
-pfrom from = mkRange (bound from) unbounded
+pfrom :: Term (PPosixTime :~> PPosixTimeRange)
+pfrom = plam1 $ \from -> mkRange (bound from) unbounded
 
 -- | Builds the range of all times strictly before the given one.
 --
 -- @since 2.0.0
-pto :: Term PPosixTime -> Term PPosixTimeRange
-pto to = mkRange unbounded (bound to)
+pto :: Term (PPosixTime :~> PPosixTimeRange)
+pto = plam1 $ \to -> mkRange unbounded (bound to)
 
 -- | The range of all times.
 --
@@ -204,8 +205,8 @@ palways = mkRange unbounded unbounded
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:singleton singleton>.
 --
 -- @since 2.0.0
-psingletonTimeRange :: Term PPosixTime -> Term PPosixTimeRange
-psingletonTimeRange t = pinterval t $ t #+ pconstant 1
+psingletonTimeRange :: Term (PPosixTime :~> PPosixTimeRange)
+psingletonTimeRange = plam1 $ \t -> mkRange (bound t) (bound $ t #+ pconstant 1)
 
 -- | Checks whether the time is in the range.
 --
@@ -213,8 +214,8 @@ psingletonTimeRange t = pinterval t $ t #+ pconstant 1
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:member member>.
 --
 -- @since 2.0.0
-pmember :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
-pmember t range =
+pmember :: Term (PPosixTime :~> PPosixTimeRange :~> PBool)
+pmember = plam2 $ \t range ->
   pand
     ( pmatch (lower range) $ \case
         PJustData from -> time from #<= pfundamental t
@@ -231,8 +232,8 @@ pmember t range =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:isEmpty isEmpty>.
 --
 -- @since 2.0.0
-pisEmpty :: Term PPosixTimeRange -> Term PBool
-pisEmpty range = pnot $ nonEmpty (lower range) (upper range)
+pisEmpty :: Term (PPosixTimeRange :~> PBool)
+pisEmpty = plam1 isEmpty
 
 -- | Checks whether the first range contains every time in the second. Every
 -- range contains an empty one.
@@ -241,9 +242,9 @@ pisEmpty range = pnot $ nonEmpty (lower range) (upper range)
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:contains contains>.
 --
 -- @since 2.0.0
-pcontains :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PBool
-pcontains outer inner =
-  por (pisEmpty inner) $
+pcontains :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PBool)
+pcontains = plam2 $ \outer inner ->
+  por (isEmpty inner) $
     pand
       (lowerLE (lower outer) (lower inner))
       (upperLE (upper inner) (upper outer))
@@ -254,8 +255,8 @@ pcontains outer inner =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:overlaps overlaps>.
 --
 -- @since 2.0.0
-poverlaps :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PBool
-poverlaps a b =
+poverlaps :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PBool)
+poverlaps = plam2 $ \a b ->
   nonEmpty
     (maxLower (lower a) (lower b))
     (minUpper (upper a) (upper b))
@@ -266,8 +267,8 @@ poverlaps a b =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:intersection intersection>.
 --
 -- @since 2.0.0
-pintersection :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PPosixTimeRange
-pintersection a b =
+pintersection :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PPosixTimeRange)
+pintersection = plam2 $ \a b ->
   mkRange
     (maxLower (lower a) (lower b))
     (minUpper (upper a) (upper b))
@@ -280,15 +281,18 @@ pintersection a b =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Interval.html#v:hull hull>.
 --
 -- @since 2.0.0
-phull :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PPosixTimeRange
-phull a b =
-  pif (pisEmpty a) b $
-    pif (pisEmpty b) a $
+phull :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PPosixTimeRange)
+phull = plam2 $ \a b ->
+  pif (isEmpty a) b $
+    pif (isEmpty b) a $
       mkRange
         (minLower (lower a) (lower b))
         (maxUpper (upper a) (upper b))
 
 -- Helpers
+
+isEmpty :: Term PPosixTimeRange -> Term PBool
+isEmpty range = pnot $ nonEmpty (lower range) (upper range)
 
 lower :: Term PPosixTimeRange -> Term (PMaybeData PPosixTime)
 lower range = range ^. inTerm #pfromInclusive % re pencoded

@@ -11,13 +11,13 @@ module Plutarch.LedgerApi.Value
     -- * Builtins
     plookupCoin,
     pinsertCoin,
-    punionValue,
-    pvalueContains,
-    pscaleValue,
+    BF.punionValue,
+    BF.pvalueContains,
+    BF.pscaleValue,
     ppolicies,
     pkeepPolicies,
     pdropPolicies,
-    passetCount,
+    BF.passetCount,
 
     -- * Query
     pisZeroValue,
@@ -78,12 +78,12 @@ import Plutarch.Primitive.Additive
   )
 import Plutarch.Primitive.BuiltinFun (plengthOfByteString, punBData)
 import Plutarch.Primitive.BuiltinFun qualified as BF
-import Plutarch.Primitive.CanData (PCanData (ptoData))
+import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData))
 import Plutarch.Primitive.Composite (PBList)
 import Plutarch.Primitive.Debug (PDebug)
 import Plutarch.Primitive.DerivedFun (pand, pif, pnot)
 import Plutarch.Primitive.Eq (PEq, (#==))
-import Plutarch.Primitive.Function (plam1, plam2)
+import Plutarch.Primitive.Function (plam1, plam2, plam3)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PlutusRepresentable (AsPlutus, haskToRepr, reprToHask),
@@ -97,8 +97,9 @@ import Plutarch.Primitive.Representation
     pfundamental,
     punsafeSecondary,
     (#),
+    (#$),
   )
-import Plutarch.Primitive.Singular (PBValue, PBool, PByteString, PData, PInteger, PNatural)
+import Plutarch.Primitive.Singular (PAsData, PBValue, PBool, PByteString, PData, PInteger, (:~>))
 import Plutarch.Primitive.Term (perror, punsafeCoerce)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
@@ -256,8 +257,8 @@ instance PValidateData PValue where
 -- | @since 2.0.0
 instance PLiftable PValue where
   type AsHaskell PValue = PLCValue.Value
-  plutToRepr t = plutToRepr $ pfromValue t
-  reprToPlut v = ptoValue $ reprToPlut v
+  plutToRepr t = plutToRepr $ pfromValue # t
+  reprToPlut v = ptoValue # reprToPlut v
 
 -- Builtins
 
@@ -268,70 +269,34 @@ instance PLiftable PValue where
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:valueOf valueOf>.
 --
 -- @since 2.0.0
-plookupCoin :: Term PCurrencySymbol -> Term PTokenName -> Term PBValue -> Term PInteger
-plookupCoin symbol token v = BF.plookupCoin # pfundamental symbol # pfundamental token # v
+plookupCoin :: Term (PCurrencySymbol :~> PTokenName :~> PBValue :~> PInteger)
+plookupCoin = punsafeCoerce BF.plookupCoin
 
 -- | Sets the amount of the token in a value, keeping all other tokens. Setting
 -- it to zero removes the token's entry.
 --
 -- @since 2.0.0
-pinsertCoin ::
-  Term PCurrencySymbol ->
-  Term PTokenName ->
-  Term PInteger ->
-  Term PBValue ->
-  Term PBValue
-pinsertCoin symbol token n v =
-  BF.pinsertCoin # pfundamental symbol # pfundamental token # n # v
-
--- | Merges two values, adding the amounts of tokens present in both. Tokens
--- whose amounts sum to zero are removed. Fails if a sum is out of the range
--- @[-2^127, 2^127 - 1]@.
---
--- @since 2.0.0
-punionValue :: Term PBValue -> Term PBValue -> Term PBValue
-punionValue v1 v2 = BF.punionValue # v1 # v2
-
--- | Checks whether the first value holds at least the amount of every token in
--- the second. Fails if either value has a negative amount, such as the burns
--- in a transaction's mint.
---
--- @since 2.0.0
-pvalueContains :: Term PBValue -> Term PBValue -> Term PBool
-pvalueContains v1 v2 = BF.pvalueContains # v1 # v2
-
--- | Multiplies every amount in a value by the given factor. Tokens whose
--- amounts become zero are removed. Fails if a product is out of the range
--- @[-2^127, 2^127 - 1]@.
---
--- @since 2.0.0
-pscaleValue :: Term PInteger -> Term PBValue -> Term PBValue
-pscaleValue n v = BF.pscaleValue # n # v
+pinsertCoin :: Term (PCurrencySymbol :~> PTokenName :~> PInteger :~> PBValue :~> PBValue)
+pinsertCoin = punsafeCoerce BF.pinsertCoin
 
 -- | Returns the currency symbols of a value, in ascending order. Includes the
 -- empty symbol of lovelace if the value holds any.
 --
 -- @since 2.0.0
-ppolicies :: Term PBValue -> Term (PBList PCurrencySymbol)
-ppolicies v = punsafeCoerce $ BF.ppolicies # v
+ppolicies :: Term (PBValue :~> PBList PCurrencySymbol)
+ppolicies = punsafeCoerce BF.ppolicies
 
 -- | Keeps only the tokens under the given currency symbols.
 --
 -- @since 2.0.0
-pkeepPolicies :: Term (PBList PCurrencySymbol) -> Term PBValue -> Term PBValue
-pkeepPolicies symbols v = BF.pkeepPolicies # punsafeCoerce symbols # v
+pkeepPolicies :: Term (PBList PCurrencySymbol :~> PBValue :~> PBValue)
+pkeepPolicies = punsafeCoerce BF.pkeepPolicies
 
 -- | Removes the tokens under the given currency symbols.
 --
 -- @since 2.0.0
-pdropPolicies :: Term (PBList PCurrencySymbol) -> Term PBValue -> Term PBValue
-pdropPolicies symbols v = BF.pdropPolicies # punsafeCoerce symbols # v
-
--- | Returns the number of distinct tokens in a value, including lovelace.
---
--- @since 2.0.0
-passetCount :: Term PBValue -> Term PNatural
-passetCount v = BF.passetCount # v
+pdropPolicies :: Term (PBList PCurrencySymbol :~> PBValue :~> PBValue)
+pdropPolicies = punsafeCoerce BF.pdropPolicies
 
 -- Query
 
@@ -341,8 +306,8 @@ passetCount v = BF.passetCount # v
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:isZero isZero>.
 --
 -- @since 2.0.0
-pisZeroValue :: Term PBValue -> Term PBool
-pisZeroValue v = passetCount v #== pconstant 0
+pisZeroValue :: Term (PBValue :~> PBool)
+pisZeroValue = plam1 $ \v -> (BF.passetCount # v) #== pconstant 0
 
 -- Comparison
 
@@ -359,9 +324,16 @@ pisZeroValue v = passetCount v #== pconstant 0
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:geq geq>.
 --
 -- @since 2.0.0
-pgeqValue :: Term PBValue -> Term PBValue -> Term PBool
-pgeqValue l r =
-  pallValue (\_ _ n -> pconstant 0 #<= n) . ptoValue $ punionValue l (pscaleValue (pconstant (-1)) r)
+pgeqValue :: Term (PBValue :~> PBValue :~> PBool)
+pgeqValue = plam2 $ \l r ->
+  pallValue
+    # plam3 (\_ _ n -> pconstant 0 #<= pfromData n)
+    #$ ptoValue
+    #$ BF.punionValue
+    # l
+    #$ BF.pscaleValue
+    # pconstant (-1)
+    # r
 
 -- | Checks whether the first value holds at most the amount of every token in
 -- the second, with a token missing from a value counting as zero. Fails in the
@@ -371,8 +343,8 @@ pgeqValue l r =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:leq leq>.
 --
 -- @since 2.0.0
-pleqValue :: Term PBValue -> Term PBValue -> Term PBool
-pleqValue l r = pgeqValue r l
+pleqValue :: Term (PBValue :~> PBValue :~> PBool)
+pleqValue = plam2 $ \l r -> pgeqValue # r # l
 
 -- | Checks whether the first value is greater than or equal to the second, as
 -- in 'pgeqValue', and differs from it. This is not a pointwise comparison: a
@@ -383,10 +355,8 @@ pleqValue l r = pgeqValue r l
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:gt gt>.
 --
 -- @since 2.0.0
-pgtValue :: Term PBValue -> Term PBValue -> Term PBool
-pgtValue l r =
-  -- Both values are used twice, so we bind them once.
-  plam2 (\l' r' -> pand (pgeqValue l' r') (pnot $ l' #== r')) # l # r
+pgtValue :: Term (PBValue :~> PBValue :~> PBool)
+pgtValue = plam2 $ \l r -> pand (pgeqValue # l # r) (pnot $ l #== r)
 
 -- | Checks whether the first value is less than or equal to the second, as in
 -- 'pleqValue', and differs from it. This is not a pointwise comparison: a
@@ -397,8 +367,8 @@ pgtValue l r =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:lt lt>.
 --
 -- @since 2.0.0
-pltValue :: Term PBValue -> Term PBValue -> Term PBool
-pltValue l r = pgtValue r l
+pltValue :: Term (PBValue :~> PBValue :~> PBool)
+pltValue = plam2 $ \l r -> pgtValue # r # l
 
 -- Construction
 
@@ -432,8 +402,8 @@ padaToken = pconstant PLA.adaToken
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:singleton singleton>.
 --
 -- @since 2.0.0
-psingletonValue :: Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBValue
-psingletonValue symbol token n = pinsertCoin symbol token n pemptyValue
+psingletonValue :: Term (PCurrencySymbol :~> PTokenName :~> PInteger :~> PBValue)
+psingletonValue = plam3 $ \symbol token n -> pinsertCoin # symbol # token # n # pemptyValue
 
 -- | Builds the value that holds only the given amount of lovelace.
 --
@@ -441,29 +411,29 @@ psingletonValue symbol token n = pinsertCoin symbol token n pemptyValue
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V1-Value.html#v:lovelaceValue lovelaceValue>.
 --
 -- @since 2.0.0
-plovelaceValue :: Term PInteger -> Term PBValue
-plovelaceValue n = psetLovelace n pemptyValue
+plovelaceValue :: Term (PInteger :~> PBValue)
+plovelaceValue = plam1 $ \n -> psetLovelace # n # pemptyValue
 
 -- Lovelace
 
 -- | Returns the amount of lovelace in a value.
 --
 -- @since 2.0.0
-plovelaceOf :: Term PBValue -> Term PInteger
-plovelaceOf = plookupCoin padaSymbol padaToken
+plovelaceOf :: Term (PBValue :~> PInteger)
+plovelaceOf = plam1 $ \v -> plookupCoin # padaSymbol # padaToken # v
 
 -- | Sets the amount of lovelace in a value, keeping all other tokens. Setting
 -- it to zero removes the lovelace entry.
 --
 -- @since 2.0.0
-psetLovelace :: Term PInteger -> Term PBValue -> Term PBValue
-psetLovelace = pinsertCoin padaSymbol padaToken
+psetLovelace :: Term (PInteger :~> PBValue :~> PBValue)
+psetLovelace = plam2 $ \n v -> pinsertCoin # padaSymbol # padaToken # n # v
 
 -- | Removes the lovelace from a value, keeping all other tokens.
 --
 -- @since 2.0.0
-pwithoutLovelace :: Term PBValue -> Term PBValue
-pwithoutLovelace = psetLovelace (pconstant 0)
+pwithoutLovelace :: Term (PBValue :~> PBValue)
+pwithoutLovelace = plam1 $ \v -> psetLovelace # pconstant 0 # v
 
 -- Conversion
 
@@ -471,22 +441,22 @@ pwithoutLovelace = psetLovelace (pconstant 0)
 -- the value.
 --
 -- @since 2.0.0
-ptoValue :: Term PBValue -> Term PValue
-ptoValue v = punsafeCoerce $ BF.pvalueData # v
+ptoValue :: Term (PBValue :~> PValue)
+ptoValue = punsafeCoerce BF.pvalueData
 
 -- | Converts a 'PValue' into a builtin value. Takes time linear in the size of
 -- the value.
 --
 -- @since 2.0.0
-pfromValue :: Term PValue -> Term PBValue
-pfromValue v = BF.punValueData # pfundamental v
+pfromValue :: Term (PValue :~> PBValue)
+pfromValue = punsafeCoerce BF.punValueData
 
 -- | Turns a map into a 'PValue' without checking the guarantees. Functions on
 -- a 'PValue' that breaks them may return wrong results or fail.
 --
 -- @since 2.0.0
-punsafeValue :: Term (PMapData PCurrencySymbol (PMapData PTokenName PInteger)) -> Term PValue
-punsafeValue m = punsafeSecondary $ pfundamental m
+punsafeValue :: Term (PMapData PCurrencySymbol (PMapData PTokenName PInteger) :~> PValue)
+punsafeValue = plam1 $ \m -> punsafeSecondary $ pfundamental m
 
 -- Iteration
 
@@ -497,56 +467,68 @@ punsafeValue m = punsafeSecondary $ pfundamental m
 pfoldrValue ::
   forall (b :: Type).
   (PlutarchType b) =>
-  (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term b -> Term b) ->
-  Term b ->
-  Term PValue ->
-  Term b
-pfoldrValue f acc v = pmatch v $ \(PValue m) ->
-  pfoldrMapWithKey (\symbol tokens policyAcc -> pfoldrMapWithKey (f symbol) policyAcc tokens) acc m
+  Term
+    ( (PAsData PCurrencySymbol :~> PAsData PTokenName :~> PAsData PInteger :~> b :~> b)
+        :~> b
+        :~> PValue
+        :~> b
+    )
+pfoldrValue = plam3 $ \f acc v -> pmatch v $ \(PValue m) ->
+  pfoldrMapWithKey
+    # plam3 (\symbol tokens policyAcc -> pfoldrMapWithKey # (f # symbol) # policyAcc # pfromData tokens)
+    # acc
+    # m
 
 -- | Checks whether any token of a value satisfies the predicate. Stops at the
 -- first one that does.
 --
 -- @since 2.0.0
 panyValue ::
-  (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
-  Term PValue ->
-  Term PBool
-panyValue p v = pmatch v $ \(PValue m) ->
-  panyMapWithKey (panyMapWithKey . p) m
+  Term
+    ( (PAsData PCurrencySymbol :~> PAsData PTokenName :~> PAsData PInteger :~> PBool)
+        :~> PValue
+        :~> PBool
+    )
+panyValue = plam2 $ \p v -> pmatch v $ \(PValue m) ->
+  panyMapWithKey # plam2 (\symbol tokens -> panyMapWithKey # (p # symbol) # pfromData tokens) # m
 
 -- | Checks whether every token of a value satisfies the predicate. Stops at the
 -- first one that doesn't.
 --
 -- @since 2.0.0
 pallValue ::
-  (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
-  Term PValue ->
-  Term PBool
-pallValue p v = pmatch v $ \(PValue m) ->
-  pallMapWithKey (pallMapWithKey . p) m
+  Term
+    ( (PAsData PCurrencySymbol :~> PAsData PTokenName :~> PAsData PInteger :~> PBool)
+        :~> PValue
+        :~> PBool
+    )
+pallValue = plam2 $ \p v -> pmatch v $ \(PValue m) ->
+  pallMapWithKey # plam2 (\symbol tokens -> pallMapWithKey # (p # symbol) # pfromData tokens) # m
 
 -- | Keeps only the tokens of a value that satisfy the predicate.
 --
 -- @since 2.0.0
 pfilterValue ::
-  (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
-  Term PValue ->
-  Term PValue
-pfilterValue p v = pmatch v $ \(PValue m) -> punsafeValue $ pmapMaybeMapWithKey keep m
+  Term
+    ( (PAsData PCurrencySymbol :~> PAsData PTokenName :~> PAsData PInteger :~> PBool)
+        :~> PValue
+        :~> PValue
+    )
+pfilterValue = plam2 $ \p v -> pmatch v $ \(PValue m) ->
+  punsafeValue #$ pmapMaybeMapWithKey # plam2 (keep p) # m
   where
     -- Filters the tokens of a currency symbol, and drops the symbol if none
     -- are left. The filtered tokens are bound once, as they are used twice.
-    keep symbol tokens =
-      plam1 (\kept -> pif (pnullMap kept) pnothing (pjust kept)) # pfilterMapWithKey (p symbol) tokens
+    keep p symbol tokens =
+      plam1 (\kept -> pif (pnullMap # kept) pnothing (pjust kept))
+        #$ pfilterMapWithKey
+        # (p # symbol)
+        # pfromData tokens
 
 -- | Returns the amounts of the tokens under the currency symbol, sorted by
 -- token name. Returns an empty map if the value holds none.
 --
 -- @since 2.0.0
-ppolicyTokens ::
-  Term PCurrencySymbol ->
-  Term PValue ->
-  Term (PMapData PTokenName PInteger)
-ppolicyTokens symbol v = pmatch v $ \(PValue m) ->
-  pfromMaybe pemptyMap $ plookupMap (ptoData symbol) m
+ppolicyTokens :: Term (PCurrencySymbol :~> PValue :~> PMapData PTokenName PInteger)
+ppolicyTokens = plam2 $ \symbol v -> pmatch v $ \(PValue m) ->
+  pfromMaybe pemptyMap $ plookupMap # ptoData symbol # m

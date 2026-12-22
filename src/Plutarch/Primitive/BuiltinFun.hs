@@ -499,7 +499,9 @@ pbyteStringToInteger ::
   Term (PBool :~> PByteString :~> PInteger)
 pbyteStringToInteger = punsafeBuiltin PLC.ByteStringToInteger
 
--- | @since 2.0.0
+-- | Builds an array from a list. Takes time linear in the length of the list.
+--
+-- @since 2.0.0
 plistToArray ::
   forall (a :: Type).
   Term (PBList a :~> PBArray a)
@@ -565,12 +567,20 @@ plookupCoin ::
   Term (PByteString :~> PByteString :~> PBValue :~> PInteger)
 plookupCoin = punsafeBuiltin PLC.LookupCoin
 
--- | @since 2.0.0
+-- | Merges two values, adding the amounts of tokens present in both. Tokens
+-- whose amounts sum to zero are removed. Fails if a sum is out of the range
+-- @[-2^127, 2^127 - 1]@.
+--
+-- @since 2.0.0
 punionValue ::
   Term (PBValue :~> PBValue :~> PBValue)
 punionValue = punsafeBuiltin PLC.UnionValue
 
--- | @since 2.0.0
+-- | Checks whether the first value holds at least the amount of every token in
+-- the second. Fails if either value has a negative amount, such as the burns
+-- in a transaction's mint.
+--
+-- @since 2.0.0
 pvalueContains ::
   Term (PBValue :~> PBValue :~> PBool)
 pvalueContains = punsafeBuiltin PLC.ValueContains
@@ -585,7 +595,11 @@ punValueData ::
   Term (PData :~> PBValue)
 punValueData = punsafeBuiltin PLC.UnValueData
 
--- | @since 2.0.0
+-- | Multiplies every amount in a value by the given factor. Tokens whose
+-- amounts become zero are removed. Fails if a product is out of the range
+-- @[-2^127, 2^127 - 1]@.
+--
+-- @since 2.0.0
 pscaleValue ::
   Term (PInteger :~> PBValue :~> PBValue)
 pscaleValue = punsafeBuiltin PLC.ScaleValue
@@ -650,7 +664,9 @@ pdropList ::
   Term (PNatural :~> PBList a :~> PBList a)
 pdropList = pforce $ punsafeBuiltin PLC.DropList
 
--- | @since 2.0.0
+-- | Returns the number of elements in an array.
+--
+-- @since 2.0.0
 plengthOfArray ::
   forall (a :: Type).
   Term (PBArray a :~> PNatural)
@@ -673,7 +689,9 @@ ppolicies ::
   Term (PBValue :~> PBList PByteString)
 ppolicies = punsafeBuiltin PLC.Policies
 
--- | @since 2.0.0
+-- | Returns the number of distinct tokens in a value, including lovelace.
+--
+-- @since 2.0.0
 passetCount ::
   Term (PBValue :~> PNatural)
 passetCount = punsafeBuiltin PLC.AssetCount

@@ -35,6 +35,7 @@ import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData), pencoded)
 import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
+import Plutarch.Primitive.Function (plam1)
 import Plutarch.Primitive.Liftable
   ( PLiftable,
     PLiftableData (PLiftableData),
@@ -49,7 +50,7 @@ import Plutarch.Primitive.Representation
   ( pfundamental,
     (#),
   )
-import Plutarch.Primitive.Singular (PAsData)
+import Plutarch.Primitive.Singular (PAsData, (:~>))
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
@@ -118,9 +119,9 @@ deriving via
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Address.html#v:pubKeyHashAddress pubKeyHashAddress>.
 --
 -- @since 2.0.0
-ppubKeyHashAddress :: Term (PAsData PPubKeyHash) -> Term PAddress
-ppubKeyHashAddress pkh =
-  pcon $ PAddress (ppubKeyCredentialData pkh) (ptoData $ pcon PNothingData)
+ppubKeyHashAddress :: Term (PAsData PPubKeyHash :~> PAddress)
+ppubKeyHashAddress = plam1 $ \pkh ->
+  pcon $ PAddress (ppubKeyCredentialData # pkh) (ptoData $ pcon PNothingData)
 
 -- | Builds the address of a script, with no staking account.
 --
@@ -128,9 +129,9 @@ ppubKeyHashAddress pkh =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Address.html#v:scriptHashAddress scriptHashAddress>.
 --
 -- @since 2.0.0
-pscriptHashAddress :: Term (PAsData PScriptHash) -> Term PAddress
-pscriptHashAddress hash =
-  pcon $ PAddress (pscriptCredentialData hash) (ptoData $ pcon PNothingData)
+pscriptHashAddress :: Term (PAsData PScriptHash :~> PAddress)
+pscriptHashAddress = plam1 $ \hash ->
+  pcon $ PAddress (pscriptCredentialData # hash) (ptoData $ pcon PNothingData)
 
 -- | Returns the public key hash of an address. Returns 'PNothing' if the
 -- address is locked by a script.
@@ -139,8 +140,8 @@ pscriptHashAddress hash =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Address.html#v:toPubKeyHash toPubKeyHash>.
 --
 -- @since 2.0.0
-ptoPubKeyHash :: Term PAddress -> Term (PMaybe PPubKeyHash)
-ptoPubKeyHash addr = pmatch (addr ^. inTerm #paddressCredential % re pencoded) $ \case
+ptoPubKeyHash :: Term (PAddress :~> PMaybe PPubKeyHash)
+ptoPubKeyHash = plam1 $ \addr -> pmatch (addr ^. inTerm #paddressCredential % re pencoded) $ \case
   PPubKeyCredential pkh -> pjust $ pfromData pkh
   PScriptCredential _ -> pnothing
 
@@ -151,7 +152,7 @@ ptoPubKeyHash addr = pmatch (addr ^. inTerm #paddressCredential % re pencoded) $
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Address.html#v:toScriptHash toScriptHash>.
 --
 -- @since 2.0.0
-ptoScriptHash :: Term PAddress -> Term (PMaybe PScriptHash)
-ptoScriptHash addr = pmatch (addr ^. inTerm #paddressCredential % re pencoded) $ \case
+ptoScriptHash :: Term (PAddress :~> PMaybe PScriptHash)
+ptoScriptHash = plam1 $ \addr -> pmatch (addr ^. inTerm #paddressCredential % re pencoded) $ \case
   PPubKeyCredential _ -> pnothing
   PScriptCredential hash -> pjust $ pfromData hash

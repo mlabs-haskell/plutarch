@@ -47,6 +47,7 @@ import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pfalse, pif, ptrue)
 import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableData (PLiftableData),
@@ -57,7 +58,7 @@ import Plutarch.Primitive.Liftable
     pconstant,
   )
 import Plutarch.Primitive.Match (pmatch)
-import Plutarch.Primitive.Representation (pfundamental, (#))
+import Plutarch.Primitive.Representation (pfundamental, (#), (#$))
 import Plutarch.Primitive.Singular
   ( PAsData,
     PBValue,
@@ -65,6 +66,7 @@ import Plutarch.Primitive.Singular
     PByteString,
     PData,
     PInteger,
+    (:~>),
   )
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
@@ -273,8 +275,8 @@ deriving via
 -- has no datum or only a datum hash.
 --
 -- @since 2.0.0
-pinlineDatum :: Term PTxOut -> Term (PMaybe PDatum)
-pinlineDatum o = pmatch (o ^. inTerm #ptxOutDatum % re pencoded) $ \case
+pinlineDatum :: Term (PTxOut :~> PMaybe PDatum)
+pinlineDatum = plam1 $ \o -> pmatch (o ^. inTerm #ptxOutDatum % re pencoded) $ \case
   POutputDatum d -> pjust (pfromData d)
   _ -> pnothing
 
@@ -285,8 +287,8 @@ pinlineDatum o = pmatch (o ^. inTerm #ptxOutDatum % re pencoded) $ \case
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:txOutPubKey txOutPubKey>.
 --
 -- @since 2.0.0
-ptxOutPubKey :: Term PTxOut -> Term (PMaybe PPubKeyHash)
-ptxOutPubKey o = ptoPubKeyHash $ o ^. inTerm #ptxOutAddress % re pencoded
+ptxOutPubKey :: Term (PTxOut :~> PMaybe PPubKeyHash)
+ptxOutPubKey = plam1 $ \o -> ptoPubKeyHash #$ o ^. inTerm #ptxOutAddress % re pencoded
 
 -- | Returns the script hash an output is locked by. Returns 'PNothing' if the
 -- output is locked by a public key.
@@ -295,8 +297,8 @@ ptxOutPubKey o = ptoPubKeyHash $ o ^. inTerm #ptxOutAddress % re pencoded
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:txOutScriptHash txOutScriptHash>.
 --
 -- @since 2.0.0
-ptxOutScriptHash :: Term PTxOut -> Term (PMaybe PScriptHash)
-ptxOutScriptHash o = ptoScriptHash $ o ^. inTerm #ptxOutAddress % re pencoded
+ptxOutScriptHash :: Term (PTxOut :~> PMaybe PScriptHash)
+ptxOutScriptHash = plam1 $ \o -> ptoScriptHash #$ o ^. inTerm #ptxOutAddress % re pencoded
 
 -- | Builds an output locked by a public key, with no staking account, datum
 -- or reference script.
@@ -305,11 +307,11 @@ ptxOutScriptHash o = ptoScriptHash $ o ^. inTerm #ptxOutAddress % re pencoded
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:pubKeyHashTxOut pubKeyHashTxOut>.
 --
 -- @since 2.0.0
-ppubKeyHashTxOut :: Term PBValue -> Term (PAsData PPubKeyHash) -> Term PTxOut
-ppubKeyHashTxOut value pkh =
+ppubKeyHashTxOut :: Term (PBValue :~> PAsData PPubKeyHash :~> PTxOut)
+ppubKeyHashTxOut = plam2 $ \value pkh ->
   pcon $
     PTxOut
-      (ptoData $ ppubKeyHashAddress pkh)
+      (ptoData $ ppubKeyHashAddress # pkh)
       (ptoData value)
       (ptoData $ pcon PNoOutputDatum)
       (ptoData $ pcon PNothingData)
@@ -318,8 +320,8 @@ ppubKeyHashTxOut value pkh =
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:isPubKeyOut isPubKeyOut>.
 --
 -- @since 2.0.0
-pisPubKeyOut :: Term PTxOut -> Term PBool
-pisPubKeyOut o = pmatch (credential o) $ \case
+pisPubKeyOut :: Term (PTxOut :~> PBool)
+pisPubKeyOut = plam1 $ \o -> pmatch (credential o) $ \case
   PPubKeyCredential _ -> ptrue
   PScriptCredential _ -> pfalse
 
@@ -327,8 +329,8 @@ pisPubKeyOut o = pmatch (credential o) $ \case
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:isPayToScriptOut isPayToScriptOut>.
 --
 -- @since 2.0.0
-pisPayToScriptOut :: Term PTxOut -> Term PBool
-pisPayToScriptOut o = pmatch (credential o) $ \case
+pisPayToScriptOut :: Term (PTxOut :~> PBool)
+pisPayToScriptOut = plam1 $ \o -> pmatch (credential o) $ \case
   PPubKeyCredential _ -> pfalse
   PScriptCredential _ -> ptrue
 

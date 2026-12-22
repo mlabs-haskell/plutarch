@@ -31,11 +31,12 @@ import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pfalse, ptrue)
 import Plutarch.Primitive.Error (pfail)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable (pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Ord (POrd (ple, plt))
 import Plutarch.Primitive.Representation (PlutarchType, (#))
-import Plutarch.Primitive.Singular (PBool, PString)
+import Plutarch.Primitive.Singular (PBool, PString, (:~>))
 import Plutarch.Primitive.Term (perror, plam')
 import Plutarch.TH.Strategy
   ( Strategy (SOP),
@@ -84,9 +85,8 @@ pjust = pcon . PJust
 pisNothing ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (PMaybe a) ->
-  Term PBool
-pisNothing t = pmatch t $ \case
+  Term (PMaybe a :~> PBool)
+pisNothing = plam1 $ \t -> pmatch t $ \case
   PNothing -> ptrue
   PJust _ -> pfalse
 
@@ -94,9 +94,8 @@ pisNothing t = pmatch t $ \case
 pisJust ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (PMaybe a) ->
-  Term PBool
-pisJust t = pmatch t $ \case
+  Term (PMaybe a :~> PBool)
+pisJust = plam1 $ \t -> pmatch t $ \case
   PNothing -> pfalse
   PJust _ -> ptrue
 
@@ -133,10 +132,8 @@ pfromMaybe def = pmaybe def id
 pmapJust ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  (Term a -> Term b) ->
-  Term (PMaybe a) ->
-  Term (PMaybe b)
-pmapJust f = pmaybe pnothing $ pjust . f
+  Term ((a :~> b) :~> PMaybe a :~> PMaybe b)
+pmapJust = plam2 $ \f t -> pmaybe pnothing (\x -> pjust $ f # x) t
 
 -- | Returns the value inside a 'PJust'. Fails without a message on
 -- 'PNothing'.
@@ -145,9 +142,8 @@ pmapJust f = pmaybe pnothing $ pjust . f
 punsafeFromJust ::
   forall (a :: Type).
   (PlutarchType a) =>
-  Term (PMaybe a) ->
-  Term a
-punsafeFromJust t = pmatch t $ \case
+  Term (PMaybe a :~> a)
+punsafeFromJust = plam1 $ \t -> pmatch t $ \case
   PNothing -> perror
   PJust x -> x
 

@@ -25,6 +25,7 @@ import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pand, pif, pisPositive)
 import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable (pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Multiplicative
@@ -65,9 +66,9 @@ instance PAdditiveSemigroup PRational where
     pmatch y $ \(PRational yn yd) ->
       let newN = (pscalePositive # yd # xn) #+ (pscalePositive # xd # yn)
           newD = xd #* yd
-       in prational newN newD
+       in prational # newN # newD
   pscalePositive = plam' $ \p -> plam' $ \r -> pmatch r $ \(PRational n d) ->
-    prational (pscalePositive # p # n) d
+    prational # (pscalePositive # p # n) # d
 
 -- | @since 2.0.0
 instance PAdditiveMonoid PRational where
@@ -81,13 +82,13 @@ instance PAdditiveGroup PRational where
     pmatch y $ \(PRational yn yd) ->
       let newN = (pscalePositive # yd # xn) #- (pscalePositive # xd # yn)
           newD = xd #* yd
-       in prational newN newD
+       in prational # newN # newD
 
 -- | @since 2.0.0
 instance PMultiplicativeSemigroup PRational where
   pmultiply = plam' $ \x -> plam' $ \y -> pmatch x $ \(PRational xn xd) ->
     pmatch y $ \(PRational yn yd) ->
-      prational (xn #* yn) (xd #* yd)
+      prational # (xn #* yn) # (xd #* yd)
   ppowPositive = plam' $ \p -> plam' $ \r -> pmatch r $ \(PRational n d) ->
     punsafeRational (ppowPositive # p # n) (ppowPositive # p # d)
 
@@ -104,8 +105,8 @@ pattern PRational n d <- PUnsafeRational n d
 -- | Performs reduction.
 --
 -- @since 2.0.0
-prational :: Term PInteger -> Term PPositive -> Term PRational
-prational n d =
+prational :: Term (PInteger :~> PPositive :~> PRational)
+prational = plam2 $ \n d ->
   let d' = pfundamental d
       -- Note (Koz, 23/11/2026): Because we know `d'` cannot be 0,
       -- we effectively force the first reduction step to happen
@@ -124,8 +125,8 @@ punsafeRational n = pcon . PUnsafeRational n
 -- | Will error if asked for the reciprocal of 'pzero'.
 --
 -- @since 2.0.0
-precip :: Term PRational -> Term PRational
-precip r = pmatch r $ \(PRational n d) ->
+precip :: Term (PRational :~> PRational)
+precip = plam1 $ \r -> pmatch r $ \(PRational n d) ->
   pif
     (n #== pzero)
     perror

@@ -40,6 +40,7 @@ import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pfalse, ptrue)
 import Plutarch.Primitive.Error (pfail)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell),
     PLiftableData (PLiftableData),
@@ -49,7 +50,7 @@ import Plutarch.Primitive.Liftable
   )
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation (PlutarchType, pfundamental, (#))
-import Plutarch.Primitive.Singular (PAsData, PBool, PString)
+import Plutarch.Primitive.Singular (PAsData, PBool, PString, (:~>))
 import Plutarch.Primitive.Term (perror)
 import Plutarch.TH.Strategy
   ( Strategy (DataPlutus),
@@ -65,6 +66,24 @@ data PMaybeData (a :: Type)
   | PNothingData
 
 deriveFor ''PMaybeData DataPlutus AllInstances
+
+-- | @since 2.0.0
+deriving via
+  (PlutusRepresentableData (PTx.Maybe a))
+  instance
+    (PTx.ToData a, PTx.FromData a, Typeable a) => PlutusRepresentable (PTx.Maybe a)
+
+-- | @since 2.0.0
+deriving via
+  (PLiftableData (PMaybeData a) (PTx.Maybe (AsHaskell a)))
+  instance
+    ( PLiftable a,
+      PCanData a,
+      PTx.ToData (AsHaskell a),
+      PTx.FromData (AsHaskell a),
+      Typeable (AsHaskell a)
+    ) =>
+    PLiftable (PMaybeData a)
 
 -- | @since 2.0.0
 pnothingData ::
@@ -85,17 +104,15 @@ pjustData = pcon . PJustData
 pisNothingData ::
   forall (a :: Type).
   (PCanData a) =>
-  Term (PMaybeData a) ->
-  Term PBool
-pisNothingData = pmaybeData ptrue $ const pfalse
+  Term (PMaybeData a :~> PBool)
+pisNothingData = plam1 $ pmaybeData ptrue $ const pfalse
 
 -- | @since 2.0.0
 pisJustData ::
   forall (a :: Type).
   (PCanData a) =>
-  Term (PMaybeData a) ->
-  Term PBool
-pisJustData = pmaybeData pfalse $ const ptrue
+  Term (PMaybeData a :~> PBool)
+pisJustData = plam1 $ pmaybeData pfalse $ const ptrue
 
 -- | Applies the function to the value inside a 'PJustData', still
 -- data-encoded. Returns the default on 'PNothingData'.
@@ -143,9 +160,8 @@ passertMaybeData msg = pmaybeData (pfail msg) id
 punsafeFromJustData ::
   forall (a :: Type).
   (PCanData a) =>
-  Term (PMaybeData a) ->
-  Term (PAsData a)
-punsafeFromJustData = pmaybeData perror id
+  Term (PMaybeData a :~> PAsData a)
+punsafeFromJustData = plam1 $ pmaybeData perror id
 
 -- | Applies the function to the data-encoded value inside a 'PJustData',
 -- keeping 'PNothingData' as is.
@@ -154,10 +170,8 @@ punsafeFromJustData = pmaybeData perror id
 pmapJustData ::
   forall (a :: Type) (b :: Type).
   (PCanData a, PCanData b) =>
-  (Term (PAsData a) -> Term (PAsData b)) ->
-  Term (PMaybeData a) ->
-  Term (PMaybeData b)
-pmapJustData f = pmaybeData pnothingData $ pjustData . f
+  Term ((PAsData a :~> PAsData b) :~> PMaybeData a :~> PMaybeData b)
+pmapJustData = plam2 $ \f -> pmaybeData pnothingData $ \x -> pjustData $ f # x
 
 -- | Converts a data-encoded maybe into a 'PMaybe', decoding the value inside.
 --
@@ -165,9 +179,8 @@ pmapJustData f = pmaybeData pnothingData $ pjustData . f
 pmaybeDataToMaybe ::
   forall (a :: Type).
   (PCanData a) =>
-  Term (PMaybeData a) ->
-  Term (PMaybe a)
-pmaybeDataToMaybe = pmaybeData pnothing $ pjust . pfromData
+  Term (PMaybeData a :~> PMaybe a)
+pmaybeDataToMaybe = plam1 $ pmaybeData pnothing $ pjust . pfromData
 
 -- | Converts a 'PMaybe' into a data-encoded maybe, encoding the value inside.
 --
@@ -175,24 +188,5 @@ pmaybeDataToMaybe = pmaybeData pnothing $ pjust . pfromData
 pmaybeToMaybeData ::
   forall (a :: Type).
   (PCanData a) =>
-  Term (PMaybe a) ->
-  Term (PMaybeData a)
-pmaybeToMaybeData = pmaybe pnothingData $ pjustData . ptoData
-
--- | @since 2.0.0
-deriving via
-  (PlutusRepresentableData (PTx.Maybe a))
-  instance
-    (PTx.ToData a, PTx.FromData a, Typeable a) => PlutusRepresentable (PTx.Maybe a)
-
--- | @since 2.0.0
-deriving via
-  (PLiftableData (PMaybeData a) (PTx.Maybe (AsHaskell a)))
-  instance
-    ( PLiftable a,
-      PCanData a,
-      PTx.ToData (AsHaskell a),
-      PTx.FromData (AsHaskell a),
-      Typeable (AsHaskell a)
-    ) =>
-    PLiftable (PMaybeData a)
+  Term (PMaybe a :~> PMaybeData a)
+pmaybeToMaybeData = plam1 $ pmaybe pnothingData $ pjustData . ptoData

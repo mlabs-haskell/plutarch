@@ -32,6 +32,7 @@ import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Function (plam1)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableData (PLiftableData),
@@ -46,6 +47,7 @@ import Plutarch.Primitive.Singular
   ( PAsData,
     PByteString,
     PNatural,
+    (:~>),
   )
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
@@ -164,11 +166,11 @@ deriving via
 -- | Builds the @Data@-encoded credential of a public key.
 --
 -- @since 2.0.0
-ppubKeyCredentialData :: Term (PAsData PPubKeyHash) -> Term (PAsData PCredential)
-ppubKeyCredentialData = ptoData . pcon . PPubKeyCredential
+ppubKeyCredentialData :: Term (PAsData PPubKeyHash :~> PAsData PCredential)
+ppubKeyCredentialData = plam1 $ ptoData . pcon . PPubKeyCredential
 
 -- | Builds the @Data@-encoded credential of a script.
 --
 -- @since 2.0.0
-pscriptCredentialData :: Term (PAsData PScriptHash) -> Term (PAsData PCredential)
-pscriptCredentialData = ptoData . pcon . PScriptCredential
+pscriptCredentialData :: Term (PAsData PScriptHash :~> PAsData PCredential)
+pscriptCredentialData = plam1 $ ptoData . pcon . PScriptCredential
