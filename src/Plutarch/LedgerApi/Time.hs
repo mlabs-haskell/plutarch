@@ -206,7 +206,7 @@ palways = mkRange unbounded unbounded
 --
 -- @since 2.0.0
 psingletonTimeRange :: Term (PPosixTime :~> PPosixTimeRange)
-psingletonTimeRange = plam1 $ \t -> mkRange (bound t) (bound $ t #+ pconstant 1)
+psingletonTimeRange = plam1 $ \t -> pinterval # t # (t #+ pconstant 1)
 
 -- | Checks whether the time is in the range.
 --
@@ -233,7 +233,7 @@ pmember = plam2 $ \t range ->
 --
 -- @since 2.0.0
 pisEmpty :: Term (PPosixTimeRange :~> PBool)
-pisEmpty = plam1 isEmpty
+pisEmpty = plam1 $ \range -> pnot $ nonEmpty (lower range) (upper range)
 
 -- | Checks whether the first range contains every time in the second. Every
 -- range contains an empty one.
@@ -244,7 +244,7 @@ pisEmpty = plam1 isEmpty
 -- @since 2.0.0
 pcontains :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PBool)
 pcontains = plam2 $ \outer inner ->
-  por (isEmpty inner) $
+  por (pisEmpty # inner) $
     pand
       (lowerLE (lower outer) (lower inner))
       (upperLE (upper inner) (upper outer))
@@ -283,16 +283,13 @@ pintersection = plam2 $ \a b ->
 -- @since 2.0.0
 phull :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PPosixTimeRange)
 phull = plam2 $ \a b ->
-  pif (isEmpty a) b $
-    pif (isEmpty b) a $
+  pif (pisEmpty # a) b $
+    pif (pisEmpty # b) a $
       mkRange
         (minLower (lower a) (lower b))
         (maxUpper (upper a) (upper b))
 
 -- Helpers
-
-isEmpty :: Term PPosixTimeRange -> Term PBool
-isEmpty range = pnot $ nonEmpty (lower range) (upper range)
 
 lower :: Term PPosixTimeRange -> Term (PMaybeData PPosixTime)
 lower range = range ^. inTerm #pfromInclusive % re pencoded

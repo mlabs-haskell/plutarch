@@ -70,7 +70,7 @@ import Plutarch.LedgerApi.AssocMap
     pmapMaybeMapWithKey,
     pnullMap,
   )
-import Plutarch.Prelude.Maybe (pfromMaybe, pjust, pnothing)
+import Plutarch.Prelude.Maybe (pjust, pmaybe, pnothing)
 import Plutarch.Primitive.Additive
   ( PAdditiveGroup,
     PAdditiveMonoid,
@@ -455,8 +455,8 @@ pfromValue = punsafeCoerce BF.punValueData
 -- a 'PValue' that breaks them may return wrong results or fail.
 --
 -- @since 2.0.0
-punsafeValue :: Term (PMapData PCurrencySymbol (PMapData PTokenName PInteger) :~> PValue)
-punsafeValue = plam1 $ \m -> punsafeSecondary $ pfundamental m
+punsafeValue :: Term (PMapData PCurrencySymbol (PMapData PTokenName PInteger)) -> Term PValue
+punsafeValue m = punsafeSecondary $ pfundamental m
 
 -- Iteration
 
@@ -515,12 +515,12 @@ pfilterValue ::
         :~> PValue
     )
 pfilterValue = plam2 $ \p v -> pmatch v $ \(PValue m) ->
-  punsafeValue #$ pmapMaybeMapWithKey # plam2 (keep p) # m
+  punsafeValue $ pmapMaybeMapWithKey # plam2 (keep p) # m
   where
     -- Filters the tokens of a currency symbol, and drops the symbol if none
     -- are left. The filtered tokens are bound once, as they are used twice.
     keep p symbol tokens =
-      plam1 (\kept -> pif (pnullMap # kept) pnothing (pjust kept))
+      plam1 (\kept -> pif (pnullMap # kept) pnothing (pjust $ ptoData kept))
         #$ pfilterMapWithKey
         # (p # symbol)
         # pfromData tokens
@@ -531,4 +531,4 @@ pfilterValue = plam2 $ \p v -> pmatch v $ \(PValue m) ->
 -- @since 2.0.0
 ppolicyTokens :: Term (PCurrencySymbol :~> PValue :~> PMapData PTokenName PInteger)
 ppolicyTokens = plam2 $ \symbol v -> pmatch v $ \(PValue m) ->
-  pfromMaybe pemptyMap $ plookupMap # ptoData symbol # m
+  pmaybe pemptyMap pfromData $ plookupMap # ptoData symbol # m

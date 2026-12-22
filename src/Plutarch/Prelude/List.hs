@@ -86,7 +86,7 @@ import Plutarch.Primitive.Representation
   )
 import Plutarch.Primitive.Singular ((:~>))
 import Plutarch.Primitive.Singular qualified as S
-import Plutarch.Primitive.Term (pdelay, pfix, plam', punsafeCoerce)
+import Plutarch.Primitive.Term (pdelay, pfix, pforce, plam', punsafeCoerce)
 
 -- | Returns the empty list.
 --
@@ -264,7 +264,8 @@ pfoldr = plam3 $ \f acc xs -> go f acc # xs
 
 -- | Folds a list from the right, folding the rest of the list only where the
 -- function forces it. Unlike 'pfoldr', this lets the function stop early by
--- not forcing its second argument.
+-- not forcing its second argument. The initial value is delayed too, and is
+-- only forced if the fold reaches the end of the list.
 --
 -- = Note
 --
@@ -276,12 +277,12 @@ pfoldr = plam3 $ \f acc xs -> go f acc # xs
 pfoldrLazy ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  Term ((a :~> PDelayed b :~> b) :~> b :~> PBList a :~> b)
+  Term ((a :~> PDelayed b :~> b) :~> PDelayed b :~> PBList a :~> b)
 pfoldrLazy = plam3 $ \f acc xs -> go f acc # xs
   where
-    go :: Term (a :~> PDelayed b :~> b) -> Term b -> Term (PBList a :~> b)
+    go :: Term (a :~> PDelayed b :~> b) -> Term (PDelayed b) -> Term (PBList a :~> b)
     go f acc = pfix $ \self -> plam' $ \ell -> pmatch ell $ \case
-      PBNil -> acc
+      PBNil -> pforce acc
       PBCons h t -> f # h # pdelay (self # t)
 
 -- | @since 2.0.0
@@ -702,7 +703,7 @@ punsafeHead ::
   Term (PBList a :~> a)
 punsafeHead = BF.pheadList
 
--- | As @'pdrop' 1@ on a non-empty list, but faster and less code. This
+-- | As @'pdrop' # 1@ on a non-empty list, but faster and less code. This
 -- operation is unsafe: it fails on an empty list.
 --
 -- @since 2.0.0

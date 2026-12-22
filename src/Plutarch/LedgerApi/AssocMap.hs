@@ -46,7 +46,7 @@ import Plutarch.Backend.Term (Term)
 import Plutarch.Prelude.List (pall, pany, pcons, pfilter, pfind, pfoldr, pnil, pnull)
 import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun (pmapData, pnilData, punMapData)
-import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData))
+import Plutarch.Primitive.CanData (PCanData)
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil), PBPair (PBPair))
 import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (PDebug (pdebug), pshow)
@@ -168,11 +168,11 @@ pemptyMap = punsafeSecondary . pconstant @PData $ PLCData.Map []
 psingletonMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  Term (k :~> v :~> PMapData k v)
+  Term (PAsData k :~> PAsData v :~> PMapData k v)
 psingletonMap = plam2 $ \k v ->
   punsafeMapFromList
     #$ pcons
-    # pcon (PBPair (ptoData k) (ptoData v))
+    # pcon (PBPair k v)
     # punsafeCoerce (pnil @(PBPair PData PData))
 
 -- | Builds a map from a list of entries. Returns 'PNothing' if a key appears
@@ -233,11 +233,10 @@ pnullMap = plam1 $ \m -> pmatch m $ \(PMapData entries) -> pnull # entries
 -- @since 2.0.0
 plookupMap ::
   forall (k :: Type) (v :: Type).
-  (PCanData v) =>
-  Term (PAsData k :~> PMapData k v :~> PMaybe v)
+  Term (PAsData k :~> PMapData k v :~> PMaybe (PAsData v))
 plookupMap = plam2 $ \key m -> pmatch m $ \(PMapData entries) ->
   pmatch (pfind # plam1 (\entry -> pmatch entry $ \(PBPair k _) -> k #== key) # entries) $ \case
-    PJust entry -> pmatch entry $ \(PBPair _ v) -> pjust $ pfromData v
+    PJust entry -> pmatch entry $ \(PBPair _ v) -> pjust v
     PNothing -> pnothing
 
 -- | Returns the key of the first entry with the given value. Returns
@@ -246,11 +245,10 @@ plookupMap = plam2 $ \key m -> pmatch m $ \(PMapData entries) ->
 -- @since 2.0.0
 pfindKeyMap ::
   forall (k :: Type) (v :: Type).
-  (PCanData k) =>
-  Term (PAsData v :~> PMapData k v :~> PMaybe k)
+  Term (PAsData v :~> PMapData k v :~> PMaybe (PAsData k))
 pfindKeyMap = plam2 $ \value m -> pmatch m $ \(PMapData entries) ->
   pmatch (pfind # plam1 (\entry -> pmatch entry $ \(PBPair _ v) -> v #== value) # entries) $ \case
-    PJust entry -> pmatch entry $ \(PBPair k _) -> pjust $ pfromData k
+    PJust entry -> pmatch entry $ \(PBPair k _) -> pjust k
     PNothing -> pnothing
 
 -- | Checks whether a map has an entry with the given key.
@@ -275,9 +273,9 @@ pmemberMap = plam2 $ \key m -> pmatch m $ \(PMapData entries) ->
 pinsertMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  Term (PAsData k :~> v :~> PMapData k v :~> PMapData k v)
+  Term (PAsData k :~> PAsData v :~> PMapData k v :~> PMapData k v)
 pinsertMap = plam3 $ \key value ->
-  let new = pcon $ PBPair key (ptoData value)
+  let new = pcon $ PBPair key value
    in modifyMap key (\_ _ rest -> pcons # new # rest) (pcons # new #)
 
 -- | Removes the entry with the given key. Returns the map unchanged if there is
@@ -299,9 +297,9 @@ pdeleteMap = plam2 $ \key -> modifyMap key (\_ _ rest -> rest) id
 padjustMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  Term ((PAsData v :~> v) :~> PAsData k :~> PMapData k v :~> PMapData k v)
+  Term ((PAsData v :~> PAsData v) :~> PAsData k :~> PMapData k v :~> PMapData k v)
 padjustMap = plam3 $ \f key ->
-  modifyMap key (\k v rest -> pcons # pcon (PBPair k $ ptoData $ f # v) # rest) id
+  modifyMap key (\k v rest -> pcons # pcon (PBPair k $ f # v) # rest) id
 
 -- | Applies the function to the value at the given key, replacing the value
 -- with the result, or removing the entry if the result is 'PNothing'. Returns
@@ -311,11 +309,11 @@ padjustMap = plam3 $ \f key ->
 pupdateMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  Term ((PAsData v :~> PMaybe v) :~> PAsData k :~> PMapData k v :~> PMapData k v)
+  Term ((PAsData v :~> PMaybe (PAsData v)) :~> PAsData k :~> PMapData k v :~> PMapData k v)
 pupdateMap = plam3 $ \f key -> modifyMap key (found f) id
   where
     found f k v rest = pmatch (f # v) $ \case
-      PJust v' -> pcons # pcon (PBPair k $ ptoData v') # rest
+      PJust v' -> pcons # pcon (PBPair k v') # rest
       PNothing -> rest
 
 -- | Sets the entry at the given key from the function, which gets the current
@@ -327,13 +325,13 @@ pupdateMap = plam3 $ \f key -> modifyMap key (found f) id
 palterMap ::
   forall (k :: Type) (v :: Type).
   (PCanData k, PCanData v) =>
-  Term ((PMaybe (PAsData v) :~> PMaybe v) :~> PAsData k :~> PMapData k v :~> PMapData k v)
+  Term ((PMaybe (PAsData v) :~> PMaybe (PAsData v)) :~> PAsData k :~> PMapData k v :~> PMapData k v)
 palterMap = plam3 $ \f key ->
   modifyMap key (\k v rest -> set k (f # pjust v) rest) (set key $ f # pnothing)
   where
     -- Puts an entry with the key in front of the entries if there is a value.
     set k mv entries = pmatch mv $ \case
-      PJust v' -> pcons # pcon (PBPair k $ ptoData v') # entries
+      PJust v' -> pcons # pcon (PBPair k v') # entries
       PNothing -> entries
 
 -- Conversion
@@ -411,9 +409,9 @@ pfilterMapWithKey = plam2 $ \p m -> pmatch m $ \(PMapData entries) ->
 pmapMap ::
   forall (k :: Type) (v :: Type) (w :: Type).
   (PCanData k, PCanData w) =>
-  Term ((PAsData v :~> w) :~> PMapData k v :~> PMapData k w)
+  Term ((PAsData v :~> PAsData w) :~> PMapData k v :~> PMapData k w)
 pmapMap = plam2 $ \f -> transformMap $ \k v rest ->
-  pcons # pcon (PBPair k $ ptoData $ f # v) # rest
+  pcons # pcon (PBPair k $ f # v) # rest
 
 -- | Applies the function to every entry of a map, replacing its value with the
 -- result.
@@ -425,9 +423,9 @@ pmapMap = plam2 $ \f -> transformMap $ \k v rest ->
 pmapMapWithKey ::
   forall (k :: Type) (v :: Type) (w :: Type).
   (PCanData k, PCanData w) =>
-  Term ((PAsData k :~> PAsData v :~> w) :~> PMapData k v :~> PMapData k w)
+  Term ((PAsData k :~> PAsData v :~> PAsData w) :~> PMapData k v :~> PMapData k w)
 pmapMapWithKey = plam2 $ \f -> transformMap $ \k v rest ->
-  pcons # pcon (PBPair k $ ptoData $ f # k # v) # rest
+  pcons # pcon (PBPair k $ f # k # v) # rest
 
 -- | Applies the function to every value of a map, replacing the value with the
 -- result, or removing the entry if the result is 'PNothing'.
@@ -439,9 +437,9 @@ pmapMapWithKey = plam2 $ \f -> transformMap $ \k v rest ->
 pmapMaybeMap ::
   forall (k :: Type) (v :: Type) (w :: Type).
   (PCanData k, PCanData w) =>
-  Term ((PAsData v :~> PMaybe w) :~> PMapData k v :~> PMapData k w)
+  Term ((PAsData v :~> PMaybe (PAsData w)) :~> PMapData k v :~> PMapData k w)
 pmapMaybeMap = plam2 $ \f -> transformMap $ \k v rest -> pmatch (f # v) $ \case
-  PJust w -> pcons # pcon (PBPair k $ ptoData w) # rest
+  PJust w -> pcons # pcon (PBPair k w) # rest
   PNothing -> rest
 
 -- | Applies the function to every entry of a map, replacing its value with the
@@ -454,9 +452,9 @@ pmapMaybeMap = plam2 $ \f -> transformMap $ \k v rest -> pmatch (f # v) $ \case
 pmapMaybeMapWithKey ::
   forall (k :: Type) (v :: Type) (w :: Type).
   (PCanData k, PCanData w) =>
-  Term ((PAsData k :~> PAsData v :~> PMaybe w) :~> PMapData k v :~> PMapData k w)
+  Term ((PAsData k :~> PAsData v :~> PMaybe (PAsData w)) :~> PMapData k v :~> PMapData k w)
 pmapMaybeMapWithKey = plam2 $ \f -> transformMap $ \k v rest -> pmatch (f # k # v) $ \case
-  PJust w -> pcons # pcon (PBPair k $ ptoData w) # rest
+  PJust w -> pcons # pcon (PBPair k w) # rest
   PNothing -> rest
 
 -- Helpers

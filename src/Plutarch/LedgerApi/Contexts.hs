@@ -776,7 +776,7 @@ pvaluePaidTo = plam2 $ \p outputs ->
 -- Plinth's
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:valuePaidTo valuePaidTo>
 -- corresponds to
--- @'pvaluePaidToCredential' . 'Plutarch.LedgerApi.Credential.ppubKeyCredentialData'@.
+-- @'Plutarch.Primitive.Term.pcompose' 'pvaluePaidToCredential' 'Plutarch.LedgerApi.Credential.ppubKeyCredentialData'@.
 --
 -- @since 2.0.0
 pvaluePaidToCredential :: Term (PAsData PCredential :~> PBList (PAsData PTxOut) :~> PBValue)
@@ -951,7 +951,7 @@ pguardingTopTxInfo = plam1 $ \ctx -> pmatch (ctx ^. inTerm #pscriptInfo % re pen
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findDatum findDatum>.
 --
 -- @since 2.0.0
-pfindDatum :: Term (PAsData PDatumHash :~> PTxInfo :~> PMaybe PDatum)
+pfindDatum :: Term (PAsData PDatumHash :~> PTxInfo :~> PMaybe (PAsData PDatum))
 pfindDatum = plam2 $ \hash txInfo -> plookupMap # hash #$ txInfo ^. inTerm #pdata % re pencoded
 
 -- | Finds the hash of the given datum among the transaction's datums. Returns
@@ -964,7 +964,7 @@ pfindDatum = plam2 $ \hash txInfo -> plookupMap # hash #$ txInfo ^. inTerm #pdat
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findDatumHash findDatumHash>.
 --
 -- @since 2.0.0
-pfindDatumHash :: Term (PAsData PDatum :~> PTxInfo :~> PMaybe PDatumHash)
+pfindDatumHash :: Term (PAsData PDatum :~> PTxInfo :~> PMaybe (PAsData PDatumHash))
 pfindDatumHash = plam2 $ \datum txInfo -> pfindKeyMap # datum #$ txInfo ^. inTerm #pdata % re pencoded
 
 -- Helpers
