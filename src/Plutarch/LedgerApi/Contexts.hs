@@ -73,7 +73,7 @@ import Plutarch.LedgerApi.Time (PPosixTimeRange)
 import Plutarch.LedgerApi.Tx (PDatum, PDatumHash, PRedeemer, PTxId, PTxOut, PTxOutRef)
 import Plutarch.LedgerApi.Value (PCurrencySymbol, PLovelace, pemptyValue, punionValue)
 import Plutarch.Prelude.List (pany, pelem, pfilter, pfind, pfindIndices, pfoldr)
-import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pisNothing, pjust, pnothing)
+import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pisNothing, pjust, pmapJust, pnothing)
 import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.CanData (PCanData (pfromData), pencoded)
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
@@ -951,8 +951,9 @@ pguardingTopTxInfo = plam1 $ \ctx -> pmatch (ctx ^. inTerm #pscriptInfo % re pen
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findDatum findDatum>.
 --
 -- @since 2.0.0
-pfindDatum :: Term (PAsData PDatumHash :~> PTxInfo :~> PMaybe (PAsData PDatum))
-pfindDatum = plam2 $ \hash txInfo -> plookupMap # hash #$ txInfo ^. inTerm #pdata % re pencoded
+pfindDatum :: Term (PAsData PDatumHash :~> PTxInfo :~> PMaybe PDatum)
+pfindDatum = plam2 $ \hash txInfo ->
+  pmapJust # plam1 pfromData #$ plookupMap # hash #$ txInfo ^. inTerm #pdata % re pencoded
 
 -- | Finds the hash of the given datum among the transaction's datums. Returns
 -- 'PNothing' if not present.
@@ -964,8 +965,9 @@ pfindDatum = plam2 $ \hash txInfo -> plookupMap # hash #$ txInfo ^. inTerm #pdat
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Contexts.html#v:findDatumHash findDatumHash>.
 --
 -- @since 2.0.0
-pfindDatumHash :: Term (PAsData PDatum :~> PTxInfo :~> PMaybe (PAsData PDatumHash))
-pfindDatumHash = plam2 $ \datum txInfo -> pfindKeyMap # datum #$ txInfo ^. inTerm #pdata % re pencoded
+pfindDatumHash :: Term (PAsData PDatum :~> PTxInfo :~> PMaybe PDatumHash)
+pfindDatumHash = plam2 $ \datum txInfo ->
+  pmapJust # plam1 pfromData #$ pfindKeyMap # datum #$ txInfo ^. inTerm #pdata % re pencoded
 
 -- Helpers
 

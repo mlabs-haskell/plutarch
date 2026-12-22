@@ -1,6 +1,3 @@
--- Needed because otherwise punsafeUncons is asymmetric with regard to pmatch
-{-# OPTIONS_GHC -Wno-redundant-constraints #-}
-
 module Plutarch.Prelude.List
   ( -- * Construction
     pnil,
@@ -102,7 +99,6 @@ pnil = punsafeCoerce $ pconstant @(PBList (PRepresentation a)) []
 -- @since 2.0.0
 pcons ::
   forall (a :: Type).
-  (PlutarchType a) =>
   Term (a :~> PBList a :~> PBList a)
 pcons = BF.pmkCons
 
@@ -111,7 +107,6 @@ pcons = BF.pmkCons
 -- @since 2.0.0
 pnull ::
   forall (a :: Type).
-  (PlutarchType a) =>
   Term (PBList a :~> S.PBool)
 pnull = BF.pnullList
 
@@ -220,7 +215,7 @@ pelem ::
   forall (a :: Type).
   (PEq a) =>
   Term (a :~> PBList a :~> S.PBool)
-pelem = plam2 $ \y ell -> pany # plam1 (#== y) # ell
+pelem = plam2 $ \y ell -> pelemBy # plam2 (#==) # y # ell
 
 -- | @since 2.0.0
 pindex ::
@@ -699,7 +694,6 @@ punsafeIndex = plam2 $ \ell i -> BF.pheadList #$ BF.pdropList # i # ell
 -- @since 2.0.0
 punsafeHead ::
   forall (a :: Type).
-  (PlutarchType a) =>
   Term (PBList a :~> a)
 punsafeHead = BF.pheadList
 
@@ -709,7 +703,6 @@ punsafeHead = BF.pheadList
 -- @since 2.0.0
 punsafeTail ::
   forall (a :: Type).
-  (PlutarchType a) =>
   Term (PBList a :~> PBList a)
 punsafeTail = BF.ptailList
 
@@ -720,7 +713,6 @@ punsafeTail = BF.ptailList
 -- @since 2.0.0
 punsafeUncons ::
   forall (a :: Type) (b :: Type).
-  (PlutarchType a, PlutarchType b) =>
   Term (PBList a :~> (a :~> PBList a :~> b) :~> b)
 punsafeUncons = plam2 DF.pheadTailList
 
@@ -733,6 +725,5 @@ punsafeUncons = plam2 DF.pheadTailList
 -- @since 2.0.0
 pdrop ::
   forall (a :: Type).
-  (PlutarchType a) =>
   Term (S.PNatural :~> PBList a :~> PBList a)
 pdrop = BF.pdropList
