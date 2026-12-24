@@ -35,6 +35,7 @@ import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData), pencoded)
 import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
+import Plutarch.Primitive.Function (plam1)
 import Plutarch.Primitive.Liftable
   ( PLiftable,
     PLiftableData (PLiftableData),
@@ -49,7 +50,7 @@ import Plutarch.Primitive.Representation
   ( pfundamental,
     (#),
   )
-import Plutarch.Primitive.Singular (PAsData)
+import Plutarch.Primitive.Singular (PAsData, (:~>))
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
@@ -140,9 +141,12 @@ pscriptHashAddress hash =
 --
 -- @since 2.0.0
 ptoPubKeyHash :: Term PAddress -> Term (PMaybe PPubKeyHash)
-ptoPubKeyHash addr = pmatch (addr ^. inTerm #paddressCredential % re pencoded) $ \case
-  PPubKeyCredential pkh -> pjust $ pfromData pkh
-  PScriptCredential _ -> pnothing
+ptoPubKeyHash addr' = ptoPubKeyHashTerm # addr'
+  where
+    ptoPubKeyHashTerm :: Term (PAddress :~> PMaybe PPubKeyHash)
+    ptoPubKeyHashTerm = plam1 $ \addr -> pmatch (addr ^. inTerm #paddressCredential % re pencoded) $ \case
+      PPubKeyCredential pkh -> pjust $ pfromData pkh
+      PScriptCredential _ -> pnothing
 
 -- | Returns the script hash of an address. Returns 'PNothing' if the address
 -- is locked by a public key.
@@ -152,6 +156,9 @@ ptoPubKeyHash addr = pmatch (addr ^. inTerm #paddressCredential % re pencoded) $
 --
 -- @since 2.0.0
 ptoScriptHash :: Term PAddress -> Term (PMaybe PScriptHash)
-ptoScriptHash addr = pmatch (addr ^. inTerm #paddressCredential % re pencoded) $ \case
-  PPubKeyCredential _ -> pnothing
-  PScriptCredential hash -> pjust $ pfromData hash
+ptoScriptHash addr' = ptoScriptHashTerm # addr'
+  where
+    ptoScriptHashTerm :: Term (PAddress :~> PMaybe PScriptHash)
+    ptoScriptHashTerm = plam1 $ \addr -> pmatch (addr ^. inTerm #paddressCredential % re pencoded) $ \case
+      PPubKeyCredential _ -> pnothing
+      PScriptCredential hash -> pjust $ pfromData hash

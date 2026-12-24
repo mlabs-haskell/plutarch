@@ -2,7 +2,7 @@
   (
     fix (\c_self d ->
           case
-            (EqualsInteger # a # 1 :: Integer)
+            (EqualsInteger # d # 1 :: Integer)
             [ case
                 (RemainderInteger # d # 2 :: Integer)
                 [ MultiplyInteger

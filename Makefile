@@ -2,4 +2,4 @@
 
 # Run the tests and regenerate golden files
 goldens:
-	cabal test test:tests --test-options='--accept'
+	cabal test test:compilation --test-options='--accept'

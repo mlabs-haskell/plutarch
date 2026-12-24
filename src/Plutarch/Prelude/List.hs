@@ -66,14 +66,14 @@ module Plutarch.Prelude.List
 where
 
 import Data.Kind (Type)
-import Plutarch.Backend.Term (Term)
+import Plutarch.Backend.Term (PDelayed, Term)
 import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.DerivedFun qualified as DF
 import Plutarch.Primitive.Eq (PEq, (#==))
-import Plutarch.Primitive.Function (plam1)
+import Plutarch.Primitive.Function (plam1, plam2, plam3)
 import Plutarch.Primitive.Liftable (PLiftable, pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Ord (POrd, (#<=))
@@ -86,7 +86,7 @@ import Plutarch.Primitive.Representation
   )
 import Plutarch.Primitive.Singular ((:~>))
 import Plutarch.Primitive.Singular qualified as S
-import Plutarch.Primitive.Term (pfix, plam', punsafeCoerce)
+import Plutarch.Primitive.Term (pdelay, pfix, pforce, plam', punsafeCoerce)
 
 -- | Returns the empty list.
 --
@@ -125,15 +125,19 @@ pcount ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term S.PNatural
-pcount p =
-  pfoldr
-    ( \x acc ->
-        pif
-          (p x)
-          (punsafeSecondary $ BF.paddInteger # pfundamental acc # pconstant 1)
-          acc
-    )
-    (pconstant 0)
+pcount p' xs' = pcountTerm # plam1 p' # xs'
+  where
+    pcountTerm :: Term ((a :~> S.PBool) :~> PBList a :~> S.PNatural)
+    pcountTerm = plam2 $ \p xs ->
+      pfoldr
+        ( \x acc ->
+            pif
+              (p # x)
+              (punsafeSecondary $ BF.paddInteger # pfundamental acc # pconstant 1)
+              acc
+        )
+        (pconstant 0)
+        xs
 
 -- | @since 2.0.0
 pfind ::
@@ -142,14 +146,17 @@ pfind ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PMaybe a)
-pfind p ell = go # ell
+pfind p' ell' = pfindTerm # plam1 p' # ell'
   where
-    go :: Term (PBList a :~> PMaybe a)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    pfindTerm :: Term ((a :~> S.PBool) :~> PBList a :~> PMaybe a)
+    pfindTerm = plam2 $ \p ell -> go p # ell
+
+    go :: Term (a :~> S.PBool) -> Term (PBList a :~> PMaybe a)
+    go p = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> pnothing
       PBCons x xs' ->
         pif
-          (p x)
+          (p # x)
           (pjust x)
           (self # xs')
 
@@ -166,14 +173,17 @@ pfindIndices ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PBList S.PNatural)
-pfindIndices p ell = go # pconstant 0 # ell
+pfindIndices p' ell' = pfindIndicesTerm # plam1 p' # ell'
   where
-    go :: Term (S.PInteger :~> PBList a :~> PBList S.PNatural)
-    go = pfix $ \self -> plam' $ \ix -> plam' $ \xs -> pmatch xs $ \case
+    pfindIndicesTerm :: Term ((a :~> S.PBool) :~> PBList a :~> PBList S.PNatural)
+    pfindIndicesTerm = plam2 $ \p ell -> go p # pconstant 0 # ell
+
+    go :: Term (a :~> S.PBool) -> Term (S.PInteger :~> PBList a :~> PBList S.PNatural)
+    go p = pfix $ \self -> plam' $ \ix -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> pconstant []
       PBCons x xs' ->
         let rest = self # (BF.paddInteger # ix # pconstant 1) # xs'
-         in pif (p x) (BF.pmkCons # punsafeSecondary ix # rest) rest
+         in pif (p # x) (BF.pmkCons # punsafeSecondary ix # rest) rest
 
 -- | Keeps the elements that satisfy the predicate, in their original order.
 --
@@ -184,16 +194,19 @@ pfilter ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PBList a)
-pfilter p ell = go # ell
+pfilter p' ell' = pfilterTerm # plam1 p' # ell'
   where
-    go :: Term (PBList a :~> PBList a)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    pfilterTerm :: Term ((a :~> S.PBool) :~> PBList a :~> PBList a)
+    pfilterTerm = plam2 $ \p ell -> go p # ell
+
+    go :: Term (a :~> S.PBool) -> Term (PBList a :~> PBList a)
+    go p = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       -- Builtin lists are typed, so we return the input's own empty list
       -- rather than constructing one.
       PBNil -> xs
       PBCons x xs' ->
         pif
-          (p x)
+          (p # x)
           (BF.pmkCons # x #$ self # xs')
           (self # xs')
 
@@ -207,12 +220,15 @@ pany ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term S.PBool
-pany p ell = go # ell
+pany p' ell' = panyTerm # plam1 p' # ell'
   where
-    go :: Term (PBList a :~> S.PBool)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    panyTerm :: Term ((a :~> S.PBool) :~> PBList a :~> S.PBool)
+    panyTerm = plam2 $ \p ell -> go p # ell
+
+    go :: Term (a :~> S.PBool) -> Term (PBList a :~> S.PBool)
+    go p = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> DF.pfalse
-      PBCons x xs' -> pif (p x) DF.ptrue (self # xs')
+      PBCons x xs' -> pif (p # x) DF.ptrue (self # xs')
 
 -- | Checks whether all elements satisfy the predicate. Stops at the first one
 -- that doesn't.
@@ -224,12 +240,15 @@ pall ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term S.PBool
-pall p ell = go # ell
+pall p' ell' = pallTerm # plam1 p' # ell'
   where
-    go :: Term (PBList a :~> S.PBool)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    pallTerm :: Term ((a :~> S.PBool) :~> PBList a :~> S.PBool)
+    pallTerm = plam2 $ \p ell -> go p # ell
+
+    go :: Term (a :~> S.PBool) -> Term (PBList a :~> S.PBool)
+    go p = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> DF.ptrue
-      PBCons x xs' -> pif (p x) (self # xs') DF.pfalse
+      PBCons x xs' -> pif (p # x) (self # xs') DF.pfalse
 
 -- | Checks whether the element is in the list.
 --
@@ -240,7 +259,10 @@ pelem ::
   Term a ->
   Term (PBList a) ->
   Term S.PBool
-pelem = pelemBy (#==)
+pelem y' xs' = pelemTerm # y' # xs'
+  where
+    pelemTerm :: Term (a :~> PBList a :~> S.PBool)
+    pelemTerm = plam2 $ pelemBy (#==)
 
 -- | @since 2.0.0
 pindex ::
@@ -266,7 +288,10 @@ plength ::
   (PlutarchType a) =>
   Term (PBList a) ->
   Term S.PNatural
-plength = punsafeSecondary . pfoldr (\_ acc -> BF.paddInteger # pconstant 1 # acc) (pconstant 0)
+plength ell' = plengthTerm # ell'
+  where
+    plengthTerm :: Term (PBList a :~> S.PNatural)
+    plengthTerm = plam1 $ punsafeSecondary . pfoldr (\_ acc -> BF.paddInteger # pconstant 1 # acc) (pconstant 0)
 
 -- | @since 2.0.0
 pfoldr ::
@@ -276,37 +301,44 @@ pfoldr ::
   Term b ->
   Term (PBList a) ->
   Term b
-pfoldr f acc xs = go # xs
+pfoldr f' acc' xs' = pfoldrTerm # plam2 f' # acc' # xs'
   where
-    go :: Term (PBList a :~> b)
-    go = pfix $ \self -> plam' $ \ell -> pmatch ell $ \case
+    pfoldrTerm :: Term ((a :~> b :~> b) :~> b :~> PBList a :~> b)
+    pfoldrTerm = plam3 $ \f acc xs -> go f acc # xs
+
+    go :: Term (a :~> b :~> b) -> Term b -> Term (PBList a :~> b)
+    go f acc = pfix $ \self -> plam' $ \ell -> pmatch ell $ \case
       PBNil -> acc
-      PBCons h t -> plam1 (f h) #$ self # t
+      PBCons h t -> f # h #$ self # t
 
 -- | Folds a list from the right, folding the rest of the list only where the
--- function uses it. Unlike 'pfoldr', this lets the function stop early by not
--- using its second argument.
+-- function forces it. Unlike 'pfoldr', this lets the function stop early by
+-- not forcing its second argument. The initial value is delayed too, and is
+-- only forced if the fold reaches the end of the list.
 --
 -- = Note
 --
--- The function's second argument is the fold of the rest of the list itself,
--- not a computed value, so each use evaluates it again. Use it at most once on
--- each path through the function.
+-- The function's second argument is the fold of the rest of the list, delayed.
+-- Each 'Plutarch.Primitive.Term.pforce' of it evaluates it again, so force it
+-- at most once on each path through the function.
 --
 -- @since 2.0.0
 pfoldrLazy ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
-  (Term a -> Term b -> Term b) ->
-  Term b ->
+  (Term a -> Term (PDelayed b) -> Term b) ->
+  Term (PDelayed b) ->
   Term (PBList a) ->
   Term b
-pfoldrLazy f acc xs = go # xs
+pfoldrLazy f' acc' xs' = pfoldrLazyTerm # plam2 f' # acc' # xs'
   where
-    go :: Term (PBList a :~> b)
-    go = pfix $ \self -> plam' $ \ell -> pmatch ell $ \case
-      PBNil -> acc
-      PBCons h t -> f h (self # t)
+    pfoldrLazyTerm :: Term ((a :~> PDelayed b :~> b) :~> PDelayed b :~> PBList a :~> b)
+    pfoldrLazyTerm = plam3 $ \f acc xs -> go f acc # xs
+
+    go :: Term (a :~> PDelayed b :~> b) -> Term (PDelayed b) -> Term (PBList a :~> b)
+    go f acc = pfix $ \self -> plam' $ \ell -> pmatch ell $ \case
+      PBNil -> pforce acc
+      PBCons h t -> f # h # pdelay (self # t)
 
 -- | @since 2.0.0
 pfoldl ::
@@ -316,12 +348,15 @@ pfoldl ::
   Term b ->
   Term (PBList a) ->
   Term b
-pfoldl f acc xs = go # acc # xs
+pfoldl f' acc' xs' = pfoldlTerm # plam2 f' # acc' # xs'
   where
-    go :: Term (b :~> PBList a :~> b)
-    go = pfix $ \self -> plam' $ \acc' -> plam' $ \ell -> pmatch ell $ \case
-      PBNil -> acc'
-      PBCons h t -> self # f acc' h # t
+    pfoldlTerm :: Term ((b :~> a :~> b) :~> b :~> PBList a :~> b)
+    pfoldlTerm = plam3 $ \f acc xs -> go f # acc # xs
+
+    go :: Term (b :~> a :~> b) -> Term (b :~> PBList a :~> b)
+    go f = pfix $ \self -> plam' $ \acc -> plam' $ \ell -> pmatch ell $ \case
+      PBNil -> acc
+      PBCons h t -> self # (f # acc # h) # t
 
 -- | Checks whether the element is not in the list.
 --
@@ -335,7 +370,10 @@ pnotElem ::
   Term a ->
   Term (PBList a) ->
   Term S.PBool
-pnotElem x xs = DF.pnot $ pelem x xs
+pnotElem x' xs' = pnotElemTerm # x' # xs'
+  where
+    pnotElemTerm :: Term (a :~> PBList a :~> S.PBool)
+    pnotElemTerm = plam2 $ \x xs -> DF.pnot $ pelem x xs
 
 -- | Checks whether the list has an element equal to the given one, using the
 -- given equality. The equality is given the list's element first.
@@ -351,9 +389,10 @@ pelemBy ::
   Term a ->
   Term (PBList a) ->
   Term S.PBool
-pelemBy eq y xs =
-  -- The element is bound once, rather than evaluated for every list element.
-  plam1 (\y' -> pany (`eq` y') xs) # y
+pelemBy eq' y' xs' = pelemByTerm # plam2 eq' # y' # xs'
+  where
+    pelemByTerm :: Term ((a :~> a :~> S.PBool) :~> a :~> PBList a :~> S.PBool)
+    pelemByTerm = plam3 $ \eq y xs -> pany (\x -> eq # x # y) xs
 
 -- | Returns the index of the first element that satisfies the predicate.
 -- Returns 'PNothing' if there is none.
@@ -368,14 +407,17 @@ pfindIndex ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PMaybe S.PNatural)
-pfindIndex p ell = go # pconstant 0 # ell
+pfindIndex p' ell' = pfindIndexTerm # plam1 p' # ell'
   where
-    go :: Term (S.PInteger :~> PBList a :~> PMaybe S.PNatural)
-    go = pfix $ \self -> plam' $ \ix -> plam' $ \xs -> pmatch xs $ \case
+    pfindIndexTerm :: Term ((a :~> S.PBool) :~> PBList a :~> PMaybe S.PNatural)
+    pfindIndexTerm = plam2 $ \p ell -> go p # pconstant 0 # ell
+
+    go :: Term (a :~> S.PBool) -> Term (S.PInteger :~> PBList a :~> PMaybe S.PNatural)
+    go p = pfix $ \self -> plam' $ \ix -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> pnothing
       PBCons x xs' ->
         pif
-          (p x)
+          (p # x)
           (pjust $ punsafeSecondary ix)
           (self # (BF.paddInteger # ix # pconstant 1) # xs')
 
@@ -388,9 +430,12 @@ phead ::
   (PlutarchType a) =>
   Term (PBList a) ->
   Term (PMaybe a)
-phead xs = pmatch xs $ \case
-  PBNil -> pnothing
-  PBCons x _ -> pjust x
+phead xs' = pheadTerm # xs'
+  where
+    pheadTerm :: Term (PBList a :~> PMaybe a)
+    pheadTerm = plam1 $ \xs -> pmatch xs $ \case
+      PBNil -> pnothing
+      PBCons x _ -> pjust x
 
 -- | Returns a list without its first element. Returns 'PNothing' if the list
 -- is empty.
@@ -401,9 +446,12 @@ ptail ::
   (PlutarchType a) =>
   Term (PBList a) ->
   Term (PMaybe (PBList a))
-ptail xs = pmatch xs $ \case
-  PBNil -> pnothing
-  PBCons _ xs' -> pjust xs'
+ptail xs' = ptailTerm # xs'
+  where
+    ptailTerm :: Term (PBList a :~> PMaybe (PBList a))
+    ptailTerm = plam1 $ \xs -> pmatch xs $ \case
+      PBNil -> pnothing
+      PBCons _ rest -> pjust rest
 
 -- | Returns the last element of a list. Returns 'PNothing' if the list is
 -- empty.
@@ -435,9 +483,12 @@ puniqueElement ::
   (PlutarchType a) =>
   Term (PBList a) ->
   Term (PMaybe a)
-puniqueElement xs = pmatch xs $ \case
-  PBNil -> pnothing
-  PBCons x xs' -> pif (pnull xs') (pjust x) pnothing
+puniqueElement xs' = puniqueElementTerm # xs'
+  where
+    puniqueElementTerm :: Term (PBList a :~> PMaybe a)
+    puniqueElementTerm = plam1 $ \xs -> pmatch xs $ \case
+      PBNil -> pnothing
+      PBCons x rest -> pif (pnull rest) (pjust x) pnothing
 
 -- | Checks whether a list is sorted in ascending order. Equal neighbours are
 -- allowed.
@@ -479,16 +530,17 @@ preplicate ::
   Term S.PNatural ->
   Term a ->
   Term (PBList a)
-preplicate n x =
-  -- The element is bound once, rather than evaluated for every copy.
-  plam1 (\x' -> go x' # pfundamental n) # x
+preplicate n' x' = preplicateTerm # n' # x'
   where
+    preplicateTerm :: Term (S.PNatural :~> a :~> PBList a)
+    preplicateTerm = plam2 $ \n x -> go x # pfundamental n
+
     go :: Term a -> Term (S.PInteger :~> PBList a)
-    go x' = pfix $ \self -> plam' $ \k ->
+    go x = pfix $ \self -> plam' $ \k ->
       pif
         (k #== pconstant 0)
         pnil
-        (pcons x' $ self # (BF.psubtractInteger # k # pconstant 1))
+        (pcons x $ self # (BF.psubtractInteger # k # pconstant 1))
 
 -- | Applies the function to every element of a list.
 --
@@ -502,12 +554,15 @@ pmap ::
   (Term a -> Term b) ->
   Term (PBList a) ->
   Term (PBList b)
-pmap f ell = go # ell
+pmap f' ell' = pmapTerm # plam1 f' # ell'
   where
-    go :: Term (PBList a :~> PBList b)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    pmapTerm :: Term ((a :~> b) :~> PBList a :~> PBList b)
+    pmapTerm = plam2 $ \f ell -> go f # ell
+
+    go :: Term (a :~> b) -> Term (PBList a :~> PBList b)
+    go f = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> pnil
-      PBCons x xs' -> pcons (f x) (self # xs')
+      PBCons x xs' -> pcons (f # x) (self # xs')
 
 -- | Applies the function to every element of a list and appends the resulting
 -- lists.
@@ -522,7 +577,10 @@ pconcatMap ::
   (Term a -> Term (PBList b)) ->
   Term (PBList a) ->
   Term (PBList b)
-pconcatMap f = pfoldr (pappend . f) pnil
+pconcatMap f' ell' = pconcatMapTerm # plam1 f' # ell'
+  where
+    pconcatMapTerm :: Term ((a :~> PBList b) :~> PBList a :~> PBList b)
+    pconcatMapTerm = plam2 $ \f -> pfoldr (pappend . (f #)) pnil
 
 -- | Applies the function to every element of a list, keeping the 'PJust'
 -- results.
@@ -537,9 +595,13 @@ pmapMaybe ::
   (Term a -> Term (PMaybe b)) ->
   Term (PBList a) ->
   Term (PBList b)
-pmapMaybe f = pfoldr step pnil
+pmapMaybe f' ell' = pmapMaybeTerm # plam1 f' # ell'
   where
-    step x acc = pmatch (f x) $ \case
+    pmapMaybeTerm :: Term ((a :~> PMaybe b) :~> PBList a :~> PBList b)
+    pmapMaybeTerm = plam2 $ \f -> pfoldr (step f) pnil
+
+    step :: Term (a :~> PMaybe b) -> Term a -> Term (PBList b) -> Term (PBList b)
+    step f x acc = pmatch (f # x) $ \case
       PJust y -> pcons y acc
       PNothing -> acc
 
@@ -557,14 +619,17 @@ pzipWith ::
   Term (PBList a) ->
   Term (PBList b) ->
   Term (PBList c)
-pzipWith f ell1 ell2 = go # ell1 # ell2
+pzipWith f' ell1' ell2' = pzipWithTerm # plam2 f' # ell1' # ell2'
   where
-    go :: Term (PBList a :~> PBList b :~> PBList c)
-    go = pfix $ \self -> plam' $ \xs -> plam' $ \ys -> pmatch xs $ \case
+    pzipWithTerm :: Term ((a :~> b :~> c) :~> PBList a :~> PBList b :~> PBList c)
+    pzipWithTerm = plam3 $ \f ell1 ell2 -> go f # ell1 # ell2
+
+    go :: Term (a :~> b :~> c) -> Term (PBList a :~> PBList b :~> PBList c)
+    go f = pfix $ \self -> plam' $ \xs -> plam' $ \ys -> pmatch xs $ \case
       PBNil -> pnil
       PBCons x xs' -> pmatch ys $ \case
         PBNil -> pnil
-        PBCons y ys' -> pcons (f x y) (self # xs' # ys')
+        PBCons y ys' -> pcons (f # x # y) (self # xs' # ys')
 
 -- | Appends the second list to the first.
 --
@@ -578,10 +643,13 @@ pappend ::
   Term (PBList a) ->
   Term (PBList a) ->
   Term (PBList a)
-pappend ell1 ell2 = go # ell1
+pappend ell1' ell2' = pappendTerm # ell1' # ell2'
   where
-    go :: Term (PBList a :~> PBList a)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    pappendTerm :: Term (PBList a :~> PBList a :~> PBList a)
+    pappendTerm = plam2 $ \ell1 ell2 -> go ell2 # ell1
+
+    go :: Term (PBList a) -> Term (PBList a :~> PBList a)
+    go ell2 = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> ell2
       PBCons x xs' -> pcons x (self # xs')
 
@@ -596,7 +664,10 @@ pconcat ::
   (PlutarchType a, PLiftable (PRepresentation a)) =>
   Term (PBList (PBList a)) ->
   Term (PBList a)
-pconcat = pfoldr pappend pnil
+pconcat ell' = pconcatTerm # ell'
+  where
+    pconcatTerm :: Term (PBList (PBList a) :~> PBList a)
+    pconcatTerm = plam1 $ pfoldr pappend pnil
 
 -- | Reverses a list.
 --
@@ -609,7 +680,10 @@ preverse ::
   (PlutarchType a, PLiftable (PRepresentation a)) =>
   Term (PBList a) ->
   Term (PBList a)
-preverse xs = prevAppend xs pnil
+preverse xs' = preverseTerm # xs'
+  where
+    preverseTerm :: Term (PBList a :~> PBList a)
+    preverseTerm = plam1 $ \xs -> prevAppend xs pnil
 
 -- | Puts the first list, reversed, in front of the second.
 --
@@ -665,12 +739,15 @@ ptakeWhile ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PBList a)
-ptakeWhile p ell = go # ell
+ptakeWhile p' ell' = ptakeWhileTerm # plam1 p' # ell'
   where
-    go :: Term (PBList a :~> PBList a)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    ptakeWhileTerm :: Term ((a :~> S.PBool) :~> PBList a :~> PBList a)
+    ptakeWhileTerm = plam2 $ \p ell -> go p # ell
+
+    go :: Term (a :~> S.PBool) -> Term (PBList a :~> PBList a)
+    go p = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> xs
-      PBCons x xs' -> pif (p x) (pcons x (self # xs')) pnil
+      PBCons x xs' -> pif (p # x) (pcons x (self # xs')) pnil
 
 -- | Drops elements from the front of a list while they satisfy the predicate.
 --
@@ -684,12 +761,15 @@ pdropWhile ::
   (Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PBList a)
-pdropWhile p ell = go # ell
+pdropWhile p' ell' = pdropWhileTerm # plam1 p' # ell'
   where
-    go :: Term (PBList a :~> PBList a)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    pdropWhileTerm :: Term ((a :~> S.PBool) :~> PBList a :~> PBList a)
+    pdropWhileTerm = plam2 $ \p ell -> go p # ell
+
+    go :: Term (a :~> S.PBool) -> Term (PBList a :~> PBList a)
+    go p = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> xs
-      PBCons x xs' -> pif (p x) (self # xs') xs
+      PBCons x xs' -> pif (p # x) (self # xs') xs
 
 -- | Removes duplicate elements from a list, keeping the first occurrence of
 -- each.
@@ -707,7 +787,10 @@ pnub ::
   (PEq a, PLiftable (PRepresentation a)) =>
   Term (PBList a) ->
   Term (PBList a)
-pnub = pnubBy (#==)
+pnub ell' = pnubTerm # ell'
+  where
+    pnubTerm :: Term (PBList a :~> PBList a)
+    pnubTerm = plam1 $ pnubBy (#==)
 
 -- | Removes duplicate elements from a list, using the given equality, and keeps
 -- the first occurrence of each.
@@ -726,14 +809,17 @@ pnubBy ::
   (Term a -> Term a -> Term S.PBool) ->
   Term (PBList a) ->
   Term (PBList a)
-pnubBy eq ell = go # pnil # ell
+pnubBy eq' ell' = pnubByTerm # plam2 eq' # ell'
   where
-    go :: Term (PBList a :~> PBList a :~> PBList a)
-    go = pfix $ \self -> plam' $ \seen -> plam' $ \xs -> pmatch xs $ \case
+    pnubByTerm :: Term ((a :~> a :~> S.PBool) :~> PBList a :~> PBList a)
+    pnubByTerm = plam2 $ \eq ell -> go eq # pnil # ell
+
+    go :: Term (a :~> a :~> S.PBool) -> Term (PBList a :~> PBList a :~> PBList a)
+    go eq = pfix $ \self -> plam' $ \seen -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> xs
       PBCons x xs' ->
         pif
-          (pelemBy eq x seen)
+          (pelemBy (\a b -> eq # a # b) x seen)
           (self # seen # xs')
           (pcons x $ self # pcons x seen # xs')
 
@@ -790,9 +876,9 @@ punsafeUncons ::
   forall (a :: Type) (b :: Type).
   (PlutarchType a, PlutarchType b) =>
   Term (PBList a) ->
-  Term (a :~> PBList a :~> b) ->
+  (Term a -> Term (PBList a) -> Term b) ->
   Term b
-punsafeUncons = DF.pheadTailList
+punsafeUncons ell k = DF.pheadTailList ell $ plam2 k
 
 -- | Drops the given number of elements from the front of a list. Returns the
 -- empty list if the list is shorter.

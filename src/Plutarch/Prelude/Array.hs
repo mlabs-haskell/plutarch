@@ -21,10 +21,10 @@ import Plutarch.Prelude.Maybe (PMaybe, pjust, pnothing)
 import Plutarch.Primitive.BuiltinFun qualified as BF
 import Plutarch.Primitive.Composite (PBList)
 import Plutarch.Primitive.DerivedFun (pif)
-import Plutarch.Primitive.Function (plam1)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Ord ((#<))
 import Plutarch.Primitive.Representation (PlutarchType, (#))
-import Plutarch.Primitive.Singular (PBArray, PNatural)
+import Plutarch.Primitive.Singular (PBArray, PNatural, (:~>))
 
 -- | Builds an array from a list. Takes time linear in the length of the list.
 --
@@ -56,7 +56,11 @@ pindexArray ::
   Term (PBArray a) ->
   Term PNatural ->
   Term (PMaybe a)
-pindexArray arr i = pif (i #< plengthOfArray arr) (pjust $ punsafeIndexArray arr i) pnothing
+pindexArray arr' i' = pindexArrayTerm # arr' # i'
+  where
+    pindexArrayTerm :: Term (PBArray a :~> PNatural :~> PMaybe a)
+    pindexArrayTerm = plam2 $ \arr i ->
+      pif (i #< plengthOfArray arr) (pjust $ punsafeIndexArray arr i) pnothing
 
 -- | Returns the element at the given (zero-indexed) position.
 --
@@ -83,17 +87,16 @@ pmultiIndexArray ::
   Term (PBArray a) ->
   Term (PBList PNatural) ->
   Term (PMaybe (PBList a))
-pmultiIndexArray arr ixs =
-  -- The length is computed once, rather than for every position.
-  -- TODO: Consider moving loop-invariant binds out of loops in the backend, so
-  -- that this explicit binding isn't needed. To stay sound for binds that can
-  -- fail or are expensive, evaluate them on the first iteration and pass them
-  -- on to the rest, rather than before the loop.
-  plam1
-    ( \len ->
-        pif (pall (#< len) ixs) (pjust $ punsafeMultiIndexArray arr ixs) pnothing
-    )
-    # plengthOfArray arr
+pmultiIndexArray arr' ixs' = pmultiIndexArrayTerm # arr' # ixs'
+  where
+    pmultiIndexArrayTerm :: Term (PBArray a :~> PBList PNatural :~> PMaybe (PBList a))
+    pmultiIndexArrayTerm = plam2 $ \arr ixs ->
+      -- The length is computed once, rather than for every position.
+      plam1
+        ( \len ->
+            pif (pall (#< len) ixs) (pjust $ punsafeMultiIndexArray arr ixs) pnothing
+        )
+        # plengthOfArray arr
 
 -- | Returns the elements at the given (zero-indexed) positions, in the order of
 -- the positions.

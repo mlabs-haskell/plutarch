@@ -40,6 +40,7 @@ import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pfalse, ptrue)
 import Plutarch.Primitive.Error (pfail)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell),
     PLiftableData (PLiftableData),
@@ -49,7 +50,7 @@ import Plutarch.Primitive.Liftable
   )
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Representation (PlutarchType, pfundamental, (#))
-import Plutarch.Primitive.Singular (PAsData, PBool, PString)
+import Plutarch.Primitive.Singular (PAsData, PBool, PString, (:~>))
 import Plutarch.Primitive.Term (perror)
 import Plutarch.TH.Strategy
   ( Strategy (DataPlutus),
@@ -87,7 +88,10 @@ pisNothingData ::
   (PCanData a) =>
   Term (PMaybeData a) ->
   Term PBool
-pisNothingData = pmaybeData ptrue $ const pfalse
+pisNothingData t' = pisNothingDataTerm # t'
+  where
+    pisNothingDataTerm :: Term (PMaybeData a :~> PBool)
+    pisNothingDataTerm = plam1 $ pmaybeData ptrue $ const pfalse
 
 -- | @since 2.0.0
 pisJustData ::
@@ -95,7 +99,10 @@ pisJustData ::
   (PCanData a) =>
   Term (PMaybeData a) ->
   Term PBool
-pisJustData = pmaybeData pfalse $ const ptrue
+pisJustData t' = pisJustDataTerm # t'
+  where
+    pisJustDataTerm :: Term (PMaybeData a :~> PBool)
+    pisJustDataTerm = plam1 $ pmaybeData pfalse $ const ptrue
 
 -- | Applies the function to the value inside a 'PJustData', still
 -- data-encoded. Returns the default on 'PNothingData'.
@@ -145,7 +152,10 @@ punsafeFromJustData ::
   (PCanData a) =>
   Term (PMaybeData a) ->
   Term (PAsData a)
-punsafeFromJustData = pmaybeData perror id
+punsafeFromJustData t' = punsafeFromJustDataTerm # t'
+  where
+    punsafeFromJustDataTerm :: Term (PMaybeData a :~> PAsData a)
+    punsafeFromJustDataTerm = plam1 $ pmaybeData perror id
 
 -- | Applies the function to the data-encoded value inside a 'PJustData',
 -- keeping 'PNothingData' as is.
@@ -157,7 +167,10 @@ pmapJustData ::
   (Term (PAsData a) -> Term (PAsData b)) ->
   Term (PMaybeData a) ->
   Term (PMaybeData b)
-pmapJustData f = pmaybeData pnothingData $ pjustData . f
+pmapJustData f' t' = pmapJustDataTerm # plam1 f' # t'
+  where
+    pmapJustDataTerm :: Term ((PAsData a :~> PAsData b) :~> PMaybeData a :~> PMaybeData b)
+    pmapJustDataTerm = plam2 $ \f -> pmaybeData pnothingData $ pjustData . (f #)
 
 -- | Converts a data-encoded maybe into a 'PMaybe', decoding the value inside.
 --
@@ -167,7 +180,10 @@ pmaybeDataToMaybe ::
   (PCanData a) =>
   Term (PMaybeData a) ->
   Term (PMaybe a)
-pmaybeDataToMaybe = pmaybeData pnothing $ pjust . pfromData
+pmaybeDataToMaybe t' = pmaybeDataToMaybeTerm # t'
+  where
+    pmaybeDataToMaybeTerm :: Term (PMaybeData a :~> PMaybe a)
+    pmaybeDataToMaybeTerm = plam1 $ pmaybeData pnothing $ pjust . pfromData
 
 -- | Converts a 'PMaybe' into a data-encoded maybe, encoding the value inside.
 --
@@ -177,7 +193,10 @@ pmaybeToMaybeData ::
   (PCanData a) =>
   Term (PMaybe a) ->
   Term (PMaybeData a)
-pmaybeToMaybeData = pmaybe pnothingData $ pjustData . ptoData
+pmaybeToMaybeData t' = pmaybeToMaybeDataTerm # t'
+  where
+    pmaybeToMaybeDataTerm :: Term (PMaybe a :~> PMaybeData a)
+    pmaybeToMaybeDataTerm = plam1 $ pmaybe pnothingData $ pjustData . ptoData
 
 -- | @since 2.0.0
 deriving via

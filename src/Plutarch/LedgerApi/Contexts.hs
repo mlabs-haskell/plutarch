@@ -72,7 +72,7 @@ import Plutarch.LedgerApi.Time (PPosixTimeRange)
 import Plutarch.LedgerApi.Tx (PDatum, PDatumHash, PRedeemer, PTxId, PTxOut, PTxOutRef)
 import Plutarch.LedgerApi.Value (PCurrencySymbol, PLovelace, pemptyValue, punionValue)
 import Plutarch.Prelude.List (pany, pelem, pfilter, pfind, pfindIndices, pfoldr)
-import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pisNothing, pjust, pnothing)
+import Plutarch.Prelude.Maybe (PMaybe (PJust, PNothing), pisNothing, pjust, pmapJust, pnothing)
 import Plutarch.Primitive.BuiltinFun (pappendString)
 import Plutarch.Primitive.CanData (PCanData (pfromData), pencoded)
 import Plutarch.Primitive.Composite (PBList (PBCons, PBNil))
@@ -80,7 +80,7 @@ import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pif)
 import Plutarch.Primitive.Eq ((#==))
-import Plutarch.Primitive.Function (plam1)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableData (PLiftableData),
@@ -726,10 +726,13 @@ pfindInputByOutRef ::
   Term (PAsData PTxOutRef) ->
   Term (PBList (PAsData PTxInInfo)) ->
   Term (PMaybe PTxInInfo)
-pfindInputByOutRef ref inputs =
-  pmatch (pfind (\i -> pfromData i ^. inTerm #poutRef #== ref) inputs) $ \case
-    PJust i -> pjust (pfromData i)
-    PNothing -> pnothing
+pfindInputByOutRef ref' inputs' = pfindInputByOutRefTerm # ref' # inputs'
+  where
+    pfindInputByOutRefTerm :: Term (PAsData PTxOutRef :~> PBList (PAsData PTxInInfo) :~> PMaybe PTxInInfo)
+    pfindInputByOutRefTerm = plam2 $ \ref inputs ->
+      pmatch (pfind (\i -> pfromData i ^. inTerm #poutRef #== ref) inputs) $ \case
+        PJust i -> pjust (pfromData i)
+        PNothing -> pnothing
 
 -- | Checks whether the transaction spends the output with the given reference.
 --
@@ -738,9 +741,12 @@ pfindInputByOutRef ref inputs =
 --
 -- @since 2.0.0
 pspendsOutput :: Term (PAsData PTxOutRef) -> Term PTxInfo -> Term PBool
-pspendsOutput ref txInfo =
-  pany (\i -> pfromData i ^. inTerm #poutRef #== ref) $
-    txInfo ^. inTerm #pinputs % re pencoded
+pspendsOutput ref' txInfo' = pspendsOutputTerm # ref' # txInfo'
+  where
+    pspendsOutputTerm :: Term (PAsData PTxOutRef :~> PTxInfo :~> PBool)
+    pspendsOutputTerm = plam2 $ \ref txInfo ->
+      pany (\i -> pfromData i ^. inTerm #poutRef #== ref) $
+        txInfo ^. inTerm #pinputs % re pencoded
 
 -- | Finds the input that spends the output the script is validating. Returns
 -- 'PNothing' if the script isn't spending.
@@ -750,10 +756,13 @@ pspendsOutput ref txInfo =
 --
 -- @since 2.0.0
 pfindOwnInput :: Term PScriptContext -> Term (PMaybe PTxInInfo)
-pfindOwnInput ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
-  PSpendingScript outRef _ ->
-    pfindInputByOutRef outRef $ ctx ^. inTerm #ptxInfo % re pencoded % inTerm #pinputs % re pencoded
-  _ -> pnothing
+pfindOwnInput ctx' = pfindOwnInputTerm # ctx'
+  where
+    pfindOwnInputTerm :: Term (PScriptContext :~> PMaybe PTxInInfo)
+    pfindOwnInputTerm = plam1 $ \ctx -> pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
+      PSpendingScript outRef _ ->
+        pfindInputByOutRef outRef $ ctx ^. inTerm #ptxInfo % re pencoded % inTerm #pinputs % re pencoded
+      _ -> pnothing
 
 -- | Returns the total value of the outputs satisfying the predicate.
 --
@@ -762,11 +771,14 @@ pvaluePaidTo ::
   (Term (PAsData PTxOut) -> Term PBool) ->
   Term (PBList (PAsData PTxOut)) ->
   Term PBValue
-pvaluePaidTo p = pfoldr step pemptyValue
+pvaluePaidTo p' outputs' = pvaluePaidToTerm # plam1 p' # outputs'
   where
-    step outData acc =
+    pvaluePaidToTerm :: Term ((PAsData PTxOut :~> PBool) :~> PBList (PAsData PTxOut) :~> PBValue)
+    pvaluePaidToTerm = plam2 $ \p -> pfoldr (step p) pemptyValue
+
+    step p outData acc =
       let outVal = pfromData outData ^. inTerm #ptxOutValue % re pencoded
-       in pif (p outData) (punionValue outVal acc) acc
+       in pif (p # outData) (punionValue outVal acc) acc
 
 -- | Returns the total value paid to a credential, across all outputs whose
 -- payment credential is the given one.
@@ -781,7 +793,10 @@ pvaluePaidToCredential ::
   Term (PAsData PCredential) ->
   Term (PBList (PAsData PTxOut)) ->
   Term PBValue
-pvaluePaidToCredential cred = pvaluePaidTo (toCredential cred)
+pvaluePaidToCredential cred' outputs' = pvaluePaidToCredentialTerm # cred' # outputs'
+  where
+    pvaluePaidToCredentialTerm :: Term (PAsData PCredential :~> PBList (PAsData PTxOut) :~> PBValue)
+    pvaluePaidToCredentialTerm = plam2 $ \cred -> pvaluePaidTo (toCredential cred)
 
 -- | Returns the total value paid to an address, across all outputs whose
 -- address is exactly the given one, including its staking part.
@@ -791,7 +806,10 @@ pvaluePaidToAddress ::
   Term (PAsData PAddress) ->
   Term (PBList (PAsData PTxOut)) ->
   Term PBValue
-pvaluePaidToAddress addr = pvaluePaidTo (toAddress addr)
+pvaluePaidToAddress addr' outputs' = pvaluePaidToAddressTerm # addr' # outputs'
+  where
+    pvaluePaidToAddressTerm :: Term (PAsData PAddress :~> PBList (PAsData PTxOut) :~> PBValue)
+    pvaluePaidToAddressTerm = plam2 $ \addr -> pvaluePaidTo (toAddress addr)
 
 -- | Returns the total value of the transaction's inputs.
 --
@@ -800,8 +818,11 @@ pvaluePaidToAddress addr = pvaluePaidTo (toAddress addr)
 --
 -- @since 2.0.0
 pvalueSpent :: Term PTxInfo -> Term PBValue
-pvalueSpent txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #pinputs % re pencoded
+pvalueSpent txInfo' = pvalueSpentTerm # txInfo'
   where
+    pvalueSpentTerm :: Term (PTxInfo :~> PBValue)
+    pvalueSpentTerm = plam1 $ \txInfo -> pfoldr step pemptyValue $ txInfo ^. inTerm #pinputs % re pencoded
+
     step inData acc =
       let inVal = pfromData inData ^. inTerm #presolved % re pencoded % inTerm #ptxOutValue % re pencoded
        in punionValue inVal acc
@@ -813,8 +834,11 @@ pvalueSpent txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #pinputs % re pe
 --
 -- @since 2.0.0
 pvalueProduced :: Term PTxInfo -> Term PBValue
-pvalueProduced txInfo = pfoldr step pemptyValue $ txInfo ^. inTerm #poutputs % re pencoded
+pvalueProduced txInfo' = pvalueProducedTerm # txInfo'
   where
+    pvalueProducedTerm :: Term (PTxInfo :~> PBValue)
+    pvalueProducedTerm = plam1 $ \txInfo -> pfoldr step pemptyValue $ txInfo ^. inTerm #poutputs % re pencoded
+
     step outData acc =
       let outVal = pfromData outData ^. inTerm #ptxOutValue % re pencoded
        in punionValue outVal acc
@@ -827,17 +851,18 @@ psingleOutputTo ::
   (Term (PAsData PTxOut) -> Term PBool) ->
   Term (PBList (PAsData PTxOut)) ->
   Term (PMaybe PTxOut)
-psingleOutputTo p outputs = go # outputs
+psingleOutputTo p' outputs' = psingleOutputToTerm # plam1 p' # outputs'
   where
-    -- Used twice below, so we pass it as one shared lambda.
-    f = plam1 p
-    go :: Term (PBList (PAsData PTxOut) :~> PMaybe PTxOut)
-    go = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
+    psingleOutputToTerm :: Term ((PAsData PTxOut :~> PBool) :~> PBList (PAsData PTxOut) :~> PMaybe PTxOut)
+    psingleOutputToTerm = plam2 $ \p outputs -> go p # outputs
+
+    go :: Term (PAsData PTxOut :~> PBool) -> Term (PBList (PAsData PTxOut) :~> PMaybe PTxOut)
+    go p = pfix $ \self -> plam' $ \xs -> pmatch xs $ \case
       PBNil -> pnothing
       PBCons outData rest ->
         pif
-          (f # outData)
-          (pif (pisNothing $ pfind (f #) rest) (pjust $ pfromData outData) pnothing)
+          (p # outData)
+          (pif (pisNothing $ pfind (p #) rest) (pjust $ pfromData outData) pnothing)
           (self # rest)
 
 -- | Finds the only output whose payment credential is the given one. Returns
@@ -848,7 +873,10 @@ psingleOutputToCredential ::
   Term (PAsData PCredential) ->
   Term (PBList (PAsData PTxOut)) ->
   Term (PMaybe PTxOut)
-psingleOutputToCredential cred = psingleOutputTo (toCredential cred)
+psingleOutputToCredential cred' outputs' = psingleOutputToCredentialTerm # cred' # outputs'
+  where
+    psingleOutputToCredentialTerm :: Term (PAsData PCredential :~> PBList (PAsData PTxOut) :~> PMaybe PTxOut)
+    psingleOutputToCredentialTerm = plam2 $ \cred -> psingleOutputTo (toCredential cred)
 
 -- | Finds the only output whose address is exactly the given one, including
 -- its staking part. Returns 'PNothing' if there is no such output, or more
@@ -859,7 +887,10 @@ psingleOutputToAddress ::
   Term (PAsData PAddress) ->
   Term (PBList (PAsData PTxOut)) ->
   Term (PMaybe PTxOut)
-psingleOutputToAddress addr = psingleOutputTo (toAddress addr)
+psingleOutputToAddress addr' outputs' = psingleOutputToAddressTerm # addr' # outputs'
+  where
+    psingleOutputToAddressTerm :: Term (PAsData PAddress :~> PBList (PAsData PTxOut) :~> PMaybe PTxOut)
+    psingleOutputToAddressTerm = plam2 $ \addr -> psingleOutputTo (toAddress addr)
 
 -- | Gets the outputs in the current sub-transaction or top-level transaction
 -- that pay to the same script address we are currently spending from. This
@@ -872,13 +903,16 @@ psingleOutputToAddress addr = psingleOutputTo (toAddress addr)
 --
 -- @since 2.0.0
 pgetContinuingOutputs :: Term PScriptContext -> Term (PMaybe (PBList (PAsData PTxOut)))
-pgetContinuingOutputs ctx = pmatch (pfindOwnInput ctx) $ \case
-  PJust ownInput ->
-    let ownAddress = ownInput ^. inTerm #presolved % re pencoded % inTerm #ptxOutAddress
-     in pjust $ pfilter (toAddress ownAddress) outputs
-  PNothing -> pnothing
+pgetContinuingOutputs ctx' = pgetContinuingOutputsTerm # ctx'
   where
-    outputs = ctx ^. inTerm #ptxInfo % re pencoded % inTerm #poutputs % re pencoded
+    pgetContinuingOutputsTerm :: Term (PScriptContext :~> PMaybe (PBList (PAsData PTxOut)))
+    pgetContinuingOutputsTerm = plam1 $ \ctx -> pmatch (pfindOwnInput ctx) $ \case
+      PJust ownInput ->
+        let address = ownInput ^. inTerm #presolved % re pencoded % inTerm #ptxOutAddress
+         in plam1 (\ownAddress -> pjust $ pfilter (toAddress ownAddress) (outputs ctx)) # address
+      PNothing -> pnothing
+
+    outputs ctx = ctx ^. inTerm #ptxInfo % re pencoded % inTerm #poutputs % re pencoded
 
 -- | Checks whether the transaction is guarded by the given credential, that
 -- is, signed by it for a public key or authorized by it for a script.
@@ -888,8 +922,11 @@ pgetContinuingOutputs ctx = pmatch (pfindOwnInput ctx) $ \case
 --
 -- @since 2.0.0
 ptxGuardedBy :: Term (PAsData PCredential) -> Term PTxInfo -> Term PBool
-ptxGuardedBy cred txInfo =
-  pelem cred $ txInfo ^. inTerm #pguards % re pencoded
+ptxGuardedBy cred' txInfo' = ptxGuardedByTerm # cred' # txInfo'
+  where
+    ptxGuardedByTerm :: Term (PAsData PCredential :~> PTxInfo :~> PBool)
+    ptxGuardedByTerm = plam2 $ \cred txInfo ->
+      pelem cred $ txInfo ^. inTerm #pguards % re pencoded
 
 -- | Checks whether the transaction is signed by the given public key.
 --
@@ -908,7 +945,10 @@ ptxSignedBy pkh = ptxGuardedBy $ ppubKeyCredentialData pkh
 --
 -- @since 2.0.0
 pisTopLevelTx :: Term PTxInfo -> Term PBool
-pisTopLevelTx txInfo = pisNothingData $ txInfo ^. inTerm #psubTxIx % re pencoded
+pisTopLevelTx txInfo' = pisTopLevelTxTerm # txInfo'
+  where
+    pisTopLevelTxTerm :: Term (PTxInfo :~> PBool)
+    pisTopLevelTxTerm = plam1 $ \txInfo -> pisNothingData $ txInfo ^. inTerm #psubTxIx % re pencoded
 
 -- | Finds the indices of the outputs in the current sub-transaction or
 -- top-level transaction that pay to the same script address we are currently
@@ -921,13 +961,16 @@ pisTopLevelTx txInfo = pisNothingData $ txInfo ^. inTerm #psubTxIx % re pencoded
 --
 -- @since 2.0.0
 pfindContinuingOutputs :: Term PScriptContext -> Term (PMaybe (PBList PNatural))
-pfindContinuingOutputs ctx = pmatch (pfindOwnInput ctx) $ \case
-  PJust ownInput ->
-    let ownAddress = ownInput ^. inTerm #presolved % re pencoded % inTerm #ptxOutAddress
-     in pjust $ pfindIndices (toAddress ownAddress) outputs
-  PNothing -> pnothing
+pfindContinuingOutputs ctx' = pfindContinuingOutputsTerm # ctx'
   where
-    outputs = ctx ^. inTerm #ptxInfo % re pencoded % inTerm #poutputs % re pencoded
+    pfindContinuingOutputsTerm :: Term (PScriptContext :~> PMaybe (PBList PNatural))
+    pfindContinuingOutputsTerm = plam1 $ \ctx -> pmatch (pfindOwnInput ctx) $ \case
+      PJust ownInput ->
+        let address = ownInput ^. inTerm #presolved % re pencoded % inTerm #ptxOutAddress
+         in plam1 (\ownAddress -> pjust $ pfindIndices (toAddress ownAddress) (outputs ctx)) # address
+      PNothing -> pnothing
+
+    outputs ctx = ctx ^. inTerm #ptxInfo % re pencoded % inTerm #poutputs % re pencoded
 
 -- | Returns the currency symbol of the policy the script is minting under.
 -- Returns 'PNothing' if the script isn't minting.
@@ -938,9 +981,12 @@ pfindContinuingOutputs ctx = pmatch (pfindOwnInput ctx) $ \case
 --
 -- @since 2.0.0
 pownCurrencySymbol :: Term PScriptContext -> Term (PMaybe PCurrencySymbol)
-pownCurrencySymbol ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
-  PMintingScript symbol -> pjust $ pfromData symbol
-  _ -> pnothing
+pownCurrencySymbol ctx' = pownCurrencySymbolTerm # ctx'
+  where
+    pownCurrencySymbolTerm :: Term (PScriptContext :~> PMaybe PCurrencySymbol)
+    pownCurrencySymbolTerm = plam1 $ \ctx -> pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
+      PMintingScript symbol -> pjust $ pfromData symbol
+      _ -> pnothing
 
 -- | Returns the information on the whole transaction, if the script is a guard
 -- of the top-level transaction. Returns 'PNothing' otherwise.
@@ -950,9 +996,12 @@ pownCurrencySymbol ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \ca
 --
 -- @since 2.0.0
 pguardingTopTxInfo :: Term PScriptContext -> Term (PMaybe PTopTxInfo)
-pguardingTopTxInfo ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
-  PGuardingScript _ topTxInfo -> pmaybeDataToMaybe $ pfromData topTxInfo
-  _ -> pnothing
+pguardingTopTxInfo ctx' = pguardingTopTxInfoTerm # ctx'
+  where
+    pguardingTopTxInfoTerm :: Term (PScriptContext :~> PMaybe PTopTxInfo)
+    pguardingTopTxInfoTerm = plam1 $ \ctx -> pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \case
+      PGuardingScript _ topTxInfo -> pmaybeDataToMaybe $ pfromData topTxInfo
+      _ -> pnothing
 
 -- | Finds the datum with the given hash among the transaction's datums.
 -- Returns 'PNothing' if not present.
@@ -965,7 +1014,11 @@ pguardingTopTxInfo ctx = pmatch (ctx ^. inTerm #pscriptInfo % re pencoded) $ \ca
 --
 -- @since 2.0.0
 pfindDatum :: Term (PAsData PDatumHash) -> Term PTxInfo -> Term (PMaybe PDatum)
-pfindDatum hash txInfo = plookupMap hash $ txInfo ^. inTerm #pdata % re pencoded
+pfindDatum hash' txInfo' = pfindDatumTerm # hash' # txInfo'
+  where
+    pfindDatumTerm :: Term (PAsData PDatumHash :~> PTxInfo :~> PMaybe PDatum)
+    pfindDatumTerm = plam2 $ \hash txInfo ->
+      pmapJust pfromData $ plookupMap hash $ txInfo ^. inTerm #pdata % re pencoded
 
 -- | Finds the hash of the given datum among the transaction's datums. Returns
 -- 'PNothing' if not present.
@@ -978,7 +1031,11 @@ pfindDatum hash txInfo = plookupMap hash $ txInfo ^. inTerm #pdata % re pencoded
 --
 -- @since 2.0.0
 pfindDatumHash :: Term (PAsData PDatum) -> Term PTxInfo -> Term (PMaybe PDatumHash)
-pfindDatumHash datum txInfo = pfindKeyMap datum $ txInfo ^. inTerm #pdata % re pencoded
+pfindDatumHash datum' txInfo' = pfindDatumHashTerm # datum' # txInfo'
+  where
+    pfindDatumHashTerm :: Term (PAsData PDatum :~> PTxInfo :~> PMaybe PDatumHash)
+    pfindDatumHashTerm = plam2 $ \datum txInfo ->
+      pmapJust pfromData $ pfindKeyMap datum $ txInfo ^. inTerm #pdata % re pencoded
 
 -- Helpers
 

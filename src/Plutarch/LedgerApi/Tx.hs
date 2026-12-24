@@ -47,6 +47,7 @@ import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pfalse, pif, ptrue)
 import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Function (plam1)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableData (PLiftableData),
@@ -65,6 +66,7 @@ import Plutarch.Primitive.Singular
     PByteString,
     PData,
     PInteger,
+    (:~>),
   )
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
@@ -274,9 +276,12 @@ deriving via
 --
 -- @since 2.0.0
 pinlineDatum :: Term PTxOut -> Term (PMaybe PDatum)
-pinlineDatum o = pmatch (o ^. inTerm #ptxOutDatum % re pencoded) $ \case
-  POutputDatum d -> pjust (pfromData d)
-  _ -> pnothing
+pinlineDatum o' = pinlineDatumTerm # o'
+  where
+    pinlineDatumTerm :: Term (PTxOut :~> PMaybe PDatum)
+    pinlineDatumTerm = plam1 $ \o -> pmatch (o ^. inTerm #ptxOutDatum % re pencoded) $ \case
+      POutputDatum d -> pjust (pfromData d)
+      _ -> pnothing
 
 -- | Returns the public key hash an output is locked by. Returns 'PNothing' if
 -- the output is locked by a script.
@@ -286,7 +291,10 @@ pinlineDatum o = pmatch (o ^. inTerm #ptxOutDatum % re pencoded) $ \case
 --
 -- @since 2.0.0
 ptxOutPubKey :: Term PTxOut -> Term (PMaybe PPubKeyHash)
-ptxOutPubKey o = ptoPubKeyHash $ o ^. inTerm #ptxOutAddress % re pencoded
+ptxOutPubKey o' = ptxOutPubKeyTerm # o'
+  where
+    ptxOutPubKeyTerm :: Term (PTxOut :~> PMaybe PPubKeyHash)
+    ptxOutPubKeyTerm = plam1 $ \o -> ptoPubKeyHash $ o ^. inTerm #ptxOutAddress % re pencoded
 
 -- | Returns the script hash an output is locked by. Returns 'PNothing' if the
 -- output is locked by a public key.
@@ -296,7 +304,10 @@ ptxOutPubKey o = ptoPubKeyHash $ o ^. inTerm #ptxOutAddress % re pencoded
 --
 -- @since 2.0.0
 ptxOutScriptHash :: Term PTxOut -> Term (PMaybe PScriptHash)
-ptxOutScriptHash o = ptoScriptHash $ o ^. inTerm #ptxOutAddress % re pencoded
+ptxOutScriptHash o' = ptxOutScriptHashTerm # o'
+  where
+    ptxOutScriptHashTerm :: Term (PTxOut :~> PMaybe PScriptHash)
+    ptxOutScriptHashTerm = plam1 $ \o -> ptoScriptHash $ o ^. inTerm #ptxOutAddress % re pencoded
 
 -- | Builds an output locked by a public key, with no staking account, datum
 -- or reference script.
@@ -319,18 +330,24 @@ ppubKeyHashTxOut value pkh =
 --
 -- @since 2.0.0
 pisPubKeyOut :: Term PTxOut -> Term PBool
-pisPubKeyOut o = pmatch (credential o) $ \case
-  PPubKeyCredential _ -> ptrue
-  PScriptCredential _ -> pfalse
+pisPubKeyOut o' = pisPubKeyOutTerm # o'
+  where
+    pisPubKeyOutTerm :: Term (PTxOut :~> PBool)
+    pisPubKeyOutTerm = plam1 $ \o -> pmatch (credential o) $ \case
+      PPubKeyCredential _ -> ptrue
+      PScriptCredential _ -> pfalse
 
 -- | Corresponds to Plinth's
 -- <https://plutus.cardano.intersectmbo.org/haddock/1.73.0.0/plutus-ledger-api/PlutusLedgerApi-V4-Tx.html#v:isPayToScriptOut isPayToScriptOut>.
 --
 -- @since 2.0.0
 pisPayToScriptOut :: Term PTxOut -> Term PBool
-pisPayToScriptOut o = pmatch (credential o) $ \case
-  PPubKeyCredential _ -> pfalse
-  PScriptCredential _ -> ptrue
+pisPayToScriptOut o' = pisPayToScriptOutTerm # o'
+  where
+    pisPayToScriptOutTerm :: Term (PTxOut :~> PBool)
+    pisPayToScriptOutTerm = plam1 $ \o -> pmatch (credential o) $ \case
+      PPubKeyCredential _ -> pfalse
+      PScriptCredential _ -> ptrue
 
 -- Helpers
 

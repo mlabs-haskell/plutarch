@@ -70,7 +70,7 @@ import Plutarch.LedgerApi.AssocMap
     pmapMaybeMapWithKey,
     pnullMap,
   )
-import Plutarch.Prelude.Maybe (pfromMaybe, pjust, pnothing)
+import Plutarch.Prelude.Maybe (PMaybe, pjust, pmaybe, pnothing)
 import Plutarch.Primitive.Additive
   ( PAdditiveGroup,
     PAdditiveMonoid,
@@ -78,12 +78,12 @@ import Plutarch.Primitive.Additive
   )
 import Plutarch.Primitive.BuiltinFun (plengthOfByteString, punBData)
 import Plutarch.Primitive.BuiltinFun qualified as BF
-import Plutarch.Primitive.CanData (PCanData (ptoData))
+import Plutarch.Primitive.CanData (PCanData (pfromData, ptoData))
 import Plutarch.Primitive.Composite (PBList)
 import Plutarch.Primitive.Debug (PDebug)
 import Plutarch.Primitive.DerivedFun (pand, pif, pnot)
 import Plutarch.Primitive.Eq (PEq, (#==))
-import Plutarch.Primitive.Function (plam1, plam2)
+import Plutarch.Primitive.Function (plam1, plam2, plam3, plam4)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PlutusRepresentable (AsPlutus, haskToRepr, reprToHask),
@@ -98,7 +98,7 @@ import Plutarch.Primitive.Representation
     punsafeSecondary,
     (#),
   )
-import Plutarch.Primitive.Singular (PBValue, PBool, PByteString, PData, PInteger, PNatural)
+import Plutarch.Primitive.Singular (PAsData, PBValue, PBool, PByteString, PData, PInteger, PNatural, (:~>))
 import Plutarch.Primitive.Term (perror, punsafeCoerce)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
@@ -360,8 +360,11 @@ pisZeroValue v = passetCount v #== pconstant 0
 --
 -- @since 2.0.0
 pgeqValue :: Term PBValue -> Term PBValue -> Term PBool
-pgeqValue l r =
-  pallValue (\_ _ n -> pconstant 0 #<= n) . ptoValue $ punionValue l (pscaleValue (pconstant (-1)) r)
+pgeqValue l' r' = pgeqValueTerm # l' # r'
+  where
+    pgeqValueTerm :: Term (PBValue :~> PBValue :~> PBool)
+    pgeqValueTerm = plam2 $ \l r ->
+      pallValue (\_ _ n -> pconstant 0 #<= n) . ptoValue $ punionValue l (pscaleValue (pconstant (-1)) r)
 
 -- | Checks whether the first value holds at most the amount of every token in
 -- the second, with a token missing from a value counting as zero. Fails in the
@@ -384,9 +387,10 @@ pleqValue l r = pgeqValue r l
 --
 -- @since 2.0.0
 pgtValue :: Term PBValue -> Term PBValue -> Term PBool
-pgtValue l r =
-  -- Both values are used twice, so we bind them once.
-  plam2 (\l' r' -> pand (pgeqValue l' r') (pnot $ l' #== r')) # l # r
+pgtValue l' r' = pgtValueTerm # l' # r'
+  where
+    pgtValueTerm :: Term (PBValue :~> PBValue :~> PBool)
+    pgtValueTerm = plam2 $ \l r -> pand (pgeqValue l r) (pnot $ l #== r)
 
 -- | Checks whether the first value is less than or equal to the second, as in
 -- 'pleqValue', and differs from it. This is not a pointwise comparison: a
@@ -501,8 +505,24 @@ pfoldrValue ::
   Term b ->
   Term PValue ->
   Term b
-pfoldrValue f acc v = pmatch v $ \(PValue m) ->
-  pfoldrMapWithKey (\symbol tokens policyAcc -> pfoldrMapWithKey (f symbol) policyAcc tokens) acc m
+pfoldrValue f' acc' v' = pfoldrValueTerm # plam4 f' # acc' # v'
+  where
+    pfoldrValueTerm :: Term ((PCurrencySymbol :~> PTokenName :~> PInteger :~> b :~> b) :~> b :~> PValue :~> b)
+    pfoldrValueTerm = plam3 $ \f acc v -> pmatch v $ \(PValue m) ->
+      pfoldrMapWithKey
+        ( \symbol tokens policyAcc ->
+            -- The symbol is decoded once, rather than for every token.
+            plam1
+              ( \sym ->
+                  pfoldrMapWithKey
+                    (\token amount rest -> f # sym # pfromData token # pfromData amount # rest)
+                    policyAcc
+                    (pfromData tokens)
+              )
+              # pfromData symbol
+        )
+        acc
+        m
 
 -- | Checks whether any token of a value satisfies the predicate. Stops at the
 -- first one that does.
@@ -512,8 +532,22 @@ panyValue ::
   (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
   Term PValue ->
   Term PBool
-panyValue p v = pmatch v $ \(PValue m) ->
-  panyMapWithKey (panyMapWithKey . p) m
+panyValue p' v' = panyValueTerm # plam3 p' # v'
+  where
+    panyValueTerm :: Term ((PCurrencySymbol :~> PTokenName :~> PInteger :~> PBool) :~> PValue :~> PBool)
+    panyValueTerm = plam2 $ \p v -> pmatch v $ \(PValue m) ->
+      panyMapWithKey
+        ( \symbol tokens ->
+            -- The symbol is decoded once, rather than for every token.
+            plam1
+              ( \sym ->
+                  panyMapWithKey
+                    (\token amount -> p # sym # pfromData token # pfromData amount)
+                    (pfromData tokens)
+              )
+              # pfromData symbol
+        )
+        m
 
 -- | Checks whether every token of a value satisfies the predicate. Stops at the
 -- first one that doesn't.
@@ -523,8 +557,22 @@ pallValue ::
   (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
   Term PValue ->
   Term PBool
-pallValue p v = pmatch v $ \(PValue m) ->
-  pallMapWithKey (pallMapWithKey . p) m
+pallValue p' v' = pallValueTerm # plam3 p' # v'
+  where
+    pallValueTerm :: Term ((PCurrencySymbol :~> PTokenName :~> PInteger :~> PBool) :~> PValue :~> PBool)
+    pallValueTerm = plam2 $ \p v -> pmatch v $ \(PValue m) ->
+      pallMapWithKey
+        ( \symbol tokens ->
+            -- The symbol is decoded once, rather than for every token.
+            plam1
+              ( \sym ->
+                  pallMapWithKey
+                    (\token amount -> p # sym # pfromData token # pfromData amount)
+                    (pfromData tokens)
+              )
+              # pfromData symbol
+        )
+        m
 
 -- | Keeps only the tokens of a value that satisfy the predicate.
 --
@@ -533,12 +581,30 @@ pfilterValue ::
   (Term PCurrencySymbol -> Term PTokenName -> Term PInteger -> Term PBool) ->
   Term PValue ->
   Term PValue
-pfilterValue p v = pmatch v $ \(PValue m) -> punsafeValue $ pmapMaybeMapWithKey keep m
+pfilterValue p' v' = pfilterValueTerm # plam3 p' # v'
   where
+    pfilterValueTerm :: Term ((PCurrencySymbol :~> PTokenName :~> PInteger :~> PBool) :~> PValue :~> PValue)
+    pfilterValueTerm = plam2 $ \p v -> pmatch v $ \(PValue m) ->
+      punsafeValue $ pmapMaybeMapWithKey (keep p) m
+
     -- Filters the tokens of a currency symbol, and drops the symbol if none
-    -- are left. The filtered tokens are bound once, as they are used twice.
-    keep symbol tokens =
-      plam1 (\kept -> pif (pnullMap kept) pnothing (pjust kept)) # pfilterMapWithKey (p symbol) tokens
+    -- are left.
+    keep ::
+      Term (PCurrencySymbol :~> PTokenName :~> PInteger :~> PBool) ->
+      Term (PAsData PCurrencySymbol) ->
+      Term (PAsData (PMapData PTokenName PInteger)) ->
+      Term (PMaybe (PAsData (PMapData PTokenName PInteger)))
+    keep p symbol tokens =
+      -- The symbol is decoded once, rather than for every token.
+      let kept =
+            plam1
+              ( \sym ->
+                  pfilterMapWithKey
+                    (\token amount -> p # sym # pfromData token # pfromData amount)
+                    (pfromData tokens)
+              )
+              # pfromData symbol
+       in pif (pnullMap kept) pnothing (pjust $ ptoData kept)
 
 -- | Returns the amounts of the tokens under the currency symbol, sorted by
 -- token name. Returns an empty map if the value holds none.
@@ -548,5 +614,8 @@ ppolicyTokens ::
   Term PCurrencySymbol ->
   Term PValue ->
   Term (PMapData PTokenName PInteger)
-ppolicyTokens symbol v = pmatch v $ \(PValue m) ->
-  pfromMaybe pemptyMap $ plookupMap (ptoData symbol) m
+ppolicyTokens symbol' v' = ppolicyTokensTerm # symbol' # v'
+  where
+    ppolicyTokensTerm :: Term (PCurrencySymbol :~> PValue :~> PMapData PTokenName PInteger)
+    ppolicyTokensTerm = plam2 $ \symbol v -> pmatch v $ \(PValue m) ->
+      pmaybe pemptyMap pfromData $ plookupMap (ptoData symbol) m

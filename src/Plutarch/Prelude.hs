@@ -3,6 +3,7 @@
 module Plutarch.Prelude
   ( -- * DSL types
     BackendTerm.Term,
+    BackendTerm.PDelayed,
     BackendTerm.TracingMode (..),
     BackendTerm.OptimizationMode (..),
     BackendTerm.TermEnv (..),
