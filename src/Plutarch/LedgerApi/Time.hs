@@ -44,6 +44,7 @@ import Plutarch.Primitive.CanData (PCanData, pencoded, pfromData, ptoData)
 import Plutarch.Primitive.Con (inTerm, pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pand, pfalse, pif, pnot, por, ptrue)
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable
   ( PLiftable (AsHaskell, plutToRepr, reprToPlut),
     PLiftableDataList (PLiftableDataList),
@@ -58,7 +59,7 @@ import Plutarch.Primitive.Representation
     punsafeSecondary,
     (#),
   )
-import Plutarch.Primitive.Singular (PAsData, PBool, PInteger)
+import Plutarch.Primitive.Singular (PAsData, PBool, PInteger, (:~>))
 import Plutarch.Primitive.Term (perror)
 import Plutarch.Primitive.Validate
   ( PValidateData (pwithValidated),
@@ -143,9 +144,12 @@ deriving via
 --
 -- @since 2.0.0
 pbefore :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
-pbefore t range = pmatch (lower range) $ \case
-  PJustData from -> pfundamental t #< time from
-  PNothingData -> pfalse
+pbefore t' range' = pbeforeTerm # t' # range'
+  where
+    pbeforeTerm :: Term (PPosixTime :~> PPosixTimeRange :~> PBool)
+    pbeforeTerm = plam2 $ \t range -> pmatch (lower range) $ \case
+      PJustData from -> pfundamental t #< time from
+      PNothingData -> pfalse
 
 -- | Checks whether the time is after every time in the range. Returns false if
 -- the range has no upper bound.
@@ -158,9 +162,12 @@ pbefore t range = pmatch (lower range) $ \case
 --
 -- @since 2.0.0
 pafter :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
-pafter t range = pmatch (upper range) $ \case
-  PJustData to -> time to #<= pfundamental t
-  PNothingData -> pfalse
+pafter t' range' = pafterTerm # t' # range'
+  where
+    pafterTerm :: Term (PPosixTime :~> PPosixTimeRange :~> PBool)
+    pafterTerm = plam2 $ \t range -> pmatch (upper range) $ \case
+      PJustData to -> time to #<= pfundamental t
+      PNothingData -> pfalse
 
 -- | Builds the range from the first time, inclusive, to the second, exclusive.
 -- The bounds aren't checked: if the second time isn't after the first, the
@@ -214,16 +221,19 @@ psingletonTimeRange t = pinterval t $ t #+ pconstant 1
 --
 -- @since 2.0.0
 pmember :: Term PPosixTime -> Term PPosixTimeRange -> Term PBool
-pmember t range =
-  pand
-    ( pmatch (lower range) $ \case
-        PJustData from -> time from #<= pfundamental t
-        PNothingData -> ptrue
-    )
-    ( pmatch (upper range) $ \case
-        PJustData to -> pfundamental t #< time to
-        PNothingData -> ptrue
-    )
+pmember t' range' = pmemberTerm # t' # range'
+  where
+    pmemberTerm :: Term (PPosixTime :~> PPosixTimeRange :~> PBool)
+    pmemberTerm = plam2 $ \t range ->
+      pand
+        ( pmatch (lower range) $ \case
+            PJustData from -> time from #<= pfundamental t
+            PNothingData -> ptrue
+        )
+        ( pmatch (upper range) $ \case
+            PJustData to -> pfundamental t #< time to
+            PNothingData -> ptrue
+        )
 
 -- | Checks whether the range contains no times.
 --
@@ -232,7 +242,10 @@ pmember t range =
 --
 -- @since 2.0.0
 pisEmpty :: Term PPosixTimeRange -> Term PBool
-pisEmpty range = pnot $ nonEmpty (lower range) (upper range)
+pisEmpty range' = pisEmptyTerm # range'
+  where
+    pisEmptyTerm :: Term (PPosixTimeRange :~> PBool)
+    pisEmptyTerm = plam1 $ \range -> pnot $ nonEmpty (lower range) (upper range)
 
 -- | Checks whether the first range contains every time in the second. Every
 -- range contains an empty one.
@@ -242,11 +255,14 @@ pisEmpty range = pnot $ nonEmpty (lower range) (upper range)
 --
 -- @since 2.0.0
 pcontains :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PBool
-pcontains outer inner =
-  por (pisEmpty inner) $
-    pand
-      (lowerLE (lower outer) (lower inner))
-      (upperLE (upper inner) (upper outer))
+pcontains outer' inner' = pcontainsTerm # outer' # inner'
+  where
+    pcontainsTerm :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PBool)
+    pcontainsTerm = plam2 $ \outer inner ->
+      por (pisEmpty inner) $
+        pand
+          (lowerLE (lower outer) (lower inner))
+          (upperLE (upper inner) (upper outer))
 
 -- | Checks whether some time is in both ranges.
 --
@@ -255,10 +271,13 @@ pcontains outer inner =
 --
 -- @since 2.0.0
 poverlaps :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PBool
-poverlaps a b =
-  nonEmpty
-    (maxLower (lower a) (lower b))
-    (minUpper (upper a) (upper b))
+poverlaps a' b' = poverlapsTerm # a' # b'
+  where
+    poverlapsTerm :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PBool)
+    poverlapsTerm = plam2 $ \a b ->
+      nonEmpty
+        (maxLower (lower a) (lower b))
+        (minUpper (upper a) (upper b))
 
 -- | Returns the range of times that are in both ranges. It may be empty.
 --
@@ -267,10 +286,13 @@ poverlaps a b =
 --
 -- @since 2.0.0
 pintersection :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PPosixTimeRange
-pintersection a b =
-  mkRange
-    (maxLower (lower a) (lower b))
-    (minUpper (upper a) (upper b))
+pintersection a' b' = pintersectionTerm # a' # b'
+  where
+    pintersectionTerm :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PPosixTimeRange)
+    pintersectionTerm = plam2 $ \a b ->
+      mkRange
+        (maxLower (lower a) (lower b))
+        (minUpper (upper a) (upper b))
 
 -- | Returns the smallest range that contains both ranges. An empty range adds
 -- no times, so the hull of a range and an empty one is that range. Plinth's
@@ -281,12 +303,15 @@ pintersection a b =
 --
 -- @since 2.0.0
 phull :: Term PPosixTimeRange -> Term PPosixTimeRange -> Term PPosixTimeRange
-phull a b =
-  pif (pisEmpty a) b $
-    pif (pisEmpty b) a $
-      mkRange
-        (minLower (lower a) (lower b))
-        (maxUpper (upper a) (upper b))
+phull a' b' = phullTerm # a' # b'
+  where
+    phullTerm :: Term (PPosixTimeRange :~> PPosixTimeRange :~> PPosixTimeRange)
+    phullTerm = plam2 $ \a b ->
+      pif (pisEmpty a) b $
+        pif (pisEmpty b) a $
+          mkRange
+            (minLower (lower a) (lower b))
+            (maxUpper (upper a) (upper b))
 
 -- Helpers
 

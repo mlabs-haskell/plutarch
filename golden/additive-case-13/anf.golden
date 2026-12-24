@@ -1,7 +1,7 @@
 ANF Hashes:
  #0 := dr5yy9ULU5j
  #1 := vyRIuwDii3A
- #2 := e30okZqI8FBN
+ #2 := deqXyT8x3ECN
  #3 := n275PtZtdlc
  #4 := qjJx7b4Msxl
  #5 := xcUTqGfS5jhN
@@ -12,16 +12,16 @@ ANF Hashes:
  #10 := c3L79MlJrOAN
  #11 := vQTKEFfObwb
  #12 := flOM5hlOunf
- #13 := trxv9JkapHeN
- #14 := se8Jhe5u5ojN
- #15 := c6DWLOgvgah
- #16 := w8mcrEugxkp
- #17 := vAFHR0IepFg
+ #13 := zk7XOVDCrzkN
+ #14 := tEy9Z84lN
+ #15 := lP16JPImklzN
+ #16 := r2yfEg8XFeC
+ #17 := xQdZaEzwUBgN
 
 ANF Binds:
  #0 := EqualsInteger
  #1 := 1 :: Integer
- #2 := Apply #0 [a, #1]
+ #2 := Apply #0 [d, #1]
  #3 := RemainderInteger
  #4 := 2 :: Integer
  #5 := Apply #3 [d, #4]
@@ -33,7 +33,7 @@ ANF Binds:
  #11 := Apply #6 [#10, b]
  #12 := Case #5 [#10, #11]
  #13 := Case #2 [#12, b]
- #14 := \d:2 -> #13
+ #14 := \d:3 -> #13
  #15 := Fix[c:1] #14
  #16 := Apply #15 [a]
- #17 := \a:2 b:2 -> #16
+ #17 := \a:1 b:2 -> #16

@@ -1,7 +1,7 @@
 \km lm ->
   let mArg_mm = \nm om ->
                   case
-                    (EqualsInteger # km # (1 :: Integer))
+                    (EqualsInteger # om # (1 :: Integer))
                     [ let bind_pm = nm
                                     # nm
                                     # (QuotientInteger # om # (2 :: Integer))

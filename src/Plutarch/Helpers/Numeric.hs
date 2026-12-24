@@ -23,7 +23,7 @@ pbySquaring f e b = go # e
     go :: Term (PInteger :~> a)
     go = pfix $ \self -> plam' $ \currE ->
       pif
-        (e #== pconstant 1)
+        (currE #== pconstant 1)
         b
         ( let halfE = BF.pquotientInteger # currE # pconstant 2
               rec = self # halfE

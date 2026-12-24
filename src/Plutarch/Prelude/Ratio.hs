@@ -25,6 +25,7 @@ import Plutarch.Primitive.Con (pcon)
 import Plutarch.Primitive.Debug (pshow)
 import Plutarch.Primitive.DerivedFun (pand, pif, pisPositive)
 import Plutarch.Primitive.Eq ((#==))
+import Plutarch.Primitive.Function (plam1, plam2)
 import Plutarch.Primitive.Liftable (pconstant)
 import Plutarch.Primitive.Match (pmatch)
 import Plutarch.Primitive.Multiplicative
@@ -105,15 +106,18 @@ pattern PRational n d <- PUnsafeRational n d
 --
 -- @since 2.0.0
 prational :: Term PInteger -> Term PPositive -> Term PRational
-prational n d =
-  let d' = pfundamental d
-      -- Note (Koz, 23/11/2026): Because we know `d'` cannot be 0,
-      -- we effectively force the first reduction step to happen
-      -- immediately.
-      reduction = pgcd # d' #$ pmodInteger # n # d'
-      newN = pdivideInteger # n # reduction
-      newD = punsafeSecondary $ pdivideInteger # d' # reduction
-   in punsafeRational newN newD
+prational n' d' = prationalTerm # n' # d'
+  where
+    prationalTerm :: Term (PInteger :~> PPositive :~> PRational)
+    prationalTerm = plam2 $ \n d ->
+      let dInt = pfundamental d
+          -- Note (Koz, 23/11/2026): Because we know `dInt` cannot be 0,
+          -- we effectively force the first reduction step to happen
+          -- immediately.
+          reduction = pgcd # dInt #$ pmodInteger # n # dInt
+          newN = pdivideInteger # n # reduction
+          newD = punsafeSecondary $ pdivideInteger # dInt # reduction
+       in punsafeRational newN newD
 
 -- | Does /not/ perform reduction - use with care.
 --
@@ -125,15 +129,18 @@ punsafeRational n = pcon . PUnsafeRational n
 --
 -- @since 2.0.0
 precip :: Term PRational -> Term PRational
-precip r = pmatch r $ \(PRational n d) ->
-  pif
-    (n #== pzero)
-    perror
-    ( pif
-        (pisPositive n)
-        (punsafeRational (pfundamental d) . punsafeSecondary $ n)
-        (punsafeRational (pnegate # pfundamental d) . punsafeSecondary $ pnegate # n)
-    )
+precip r' = precipTerm # r'
+  where
+    precipTerm :: Term (PRational :~> PRational)
+    precipTerm = plam1 $ \r -> pmatch r $ \(PRational n d) ->
+      pif
+        (n #== pzero)
+        perror
+        ( pif
+            (pisPositive n)
+            (punsafeRational (pfundamental d) . punsafeSecondary $ n)
+            (punsafeRational (pnegate # pfundamental d) . punsafeSecondary $ pnegate # n)
+        )
 
 -- Helpers
 
