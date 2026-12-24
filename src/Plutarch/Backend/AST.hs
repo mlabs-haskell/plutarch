@@ -292,7 +292,7 @@ fromRawTerm t = snd . fst . evalRWS (go t) vmEmpty $ 0
         fresh <- getFresh
         let boundVar = mkVarHash fresh
         (structuralHashBody, body') <- local (vmExtend fresh pt . vmMap stepDownOne) (go body)
-        let structuralHash = hash (7 :: Int, structuralHashBody)
+        let structuralHash = hash (7 :: Int, structuralHashBody, pt)
         mkHashed structuralHash (\h -> ASTFix h boundVar body')
       RConstr _ tag fields -> do
         let len = Vector.length fields
@@ -357,7 +357,7 @@ fromRawTerm t = snd . fst . evalRWS (go t) vmEmpty $ 0
                 let structuralHash = hash (structuralHashBody, mpt)
                  in (structuralHash, NEVector.cons mbv bvs, body'')
               _ ->
-                let structuralHash = hash (11 :: Int, structuralHashBody)
+                let structuralHash = hash (11 :: Int, structuralHashBody, mpt)
                  in (structuralHash, NEVector.singleton mbv, body')
         case fullBody of
           -- If our body is an application, we want to check that the arguments
