@@ -199,7 +199,7 @@ pshow ::
   (PDebug a) =>
   Term a -> Term PString
 pshow t = pdebug t $ \asString -> Term $ do
-  TermEnv tracing _ <- ask
+  TermEnv tracing _ _ <- ask
   asRawTerm $ case tracing of
     NoTracing -> pconstant ""
     _ -> asString

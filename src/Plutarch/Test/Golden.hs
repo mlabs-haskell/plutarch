@@ -19,8 +19,10 @@ import Data.Text.Lazy.Encoding (encodeUtf8)
 import Plutarch.Backend.ANF (analyzeDeps, fromHashedAST, fullPipeline)
 import Plutarch.Backend.AST (fromRawTerm)
 import Plutarch.Backend.Compile (toUPLCTerm)
+import Plutarch.Backend.Inline (inlineRawTerm)
 import Plutarch.Backend.Term
-  ( OptimizationMode (InternalExternal, OnlyInternal),
+  ( InliningMode (SafeInlining),
+    OptimizationMode (InternalExternal, OnlyInternal),
     Term,
     TermEnv (TermEnv),
     TermError,
@@ -93,11 +95,11 @@ plutarchGoldenWith ::
   -- | A closed 'Term'.
   Term a ->
   TestTree
-plutarchGoldenWith evaluation env@(TermEnv _ opt) testDescription testName t =
+plutarchGoldenWith evaluation env@(TermEnv _ opt _) testDescription testName t =
   let folderName = toFolderName testName
       goldenFolderFP = "golden" </> folderName
       termGoldenFP = goldenFolderFP </> "term" <.> "golden"
-      compiled = compileTerm env t
+      compiled = compileTerm env t >>= inlineRawTerm env
       asAST = fromRawTerm <$> compiled
       astGoldenFP = goldenFolderFP </> "ast" <.> "golden"
       asANF = fromHashedAST <$> asAST
@@ -182,7 +184,7 @@ internalGolden ::
   -- | A closed 'Term'.
   Term a ->
   TestTree
-internalGolden evaluation = plutarchGoldenWith evaluation (TermEnv NoTracing OnlyInternal)
+internalGolden evaluation = plutarchGoldenWith evaluation (TermEnv NoTracing OnlyInternal SafeInlining)
 
 -- Helpers
 

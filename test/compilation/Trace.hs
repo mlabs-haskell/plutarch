@@ -35,10 +35,10 @@ case3 = ptraceError (pconstant @PString "foo") case1
 -- Helpers
 
 noTraceEnv :: TermEnv
-noTraceEnv = TermEnv NoTracing OnlyInternal
+noTraceEnv = TermEnv NoTracing OnlyInternal SafeInlining
 
 errorEnv :: TermEnv
-errorEnv = TermEnv ErrorTracing OnlyInternal
+errorEnv = TermEnv ErrorTracing OnlyInternal SafeInlining
 
 debugEnv :: TermEnv
-debugEnv = TermEnv DebugTracing OnlyInternal
+debugEnv = TermEnv DebugTracing OnlyInternal SafeInlining

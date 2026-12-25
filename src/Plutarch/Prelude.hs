@@ -6,6 +6,7 @@ module Plutarch.Prelude
     BackendTerm.PDelayed,
     BackendTerm.TracingMode (..),
     BackendTerm.OptimizationMode (..),
+    BackendTerm.InliningMode (..),
     BackendTerm.TermEnv (..),
 
     -- * DSL construction operations

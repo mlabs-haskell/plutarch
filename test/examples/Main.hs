@@ -118,7 +118,7 @@ run ctx = case termToUPLC env (pauctionValidator # pconstant (V4.toData ctx)) of
   Right script -> case evalUPLC maxBudget script of
     (res, _, logs) -> pure (either (const False) (const True) res, logs)
   where
-    env = TermEnv ErrorTracing InternalExternal
+    env = TermEnv ErrorTracing InternalExternal SafeInlining
 
 -- Scenarios
 

@@ -10,6 +10,7 @@ import Data.Kind (Type)
 import Plutarch.Backend.ANF (analyzeDeps, fromHashedAST, fullPipeline)
 import Plutarch.Backend.AST (fromRawTerm)
 import Plutarch.Backend.Compile (toUPLCTerm)
+import Plutarch.Backend.Inline (inlineRawTerm)
 import Plutarch.Backend.RawTerm (RawTerm)
 import Plutarch.Backend.Term
   ( OptimizationMode (InternalExternal, OnlyInternal),
@@ -33,6 +34,7 @@ termToUPLC ::
   TermEnv ->
   Term a ->
   Either TermError UPLCTerm
-termToUPLC env@(TermEnv _ opt) t = do
+termToUPLC env@(TermEnv _ opt _) t = do
   let optAsBool = case opt of OnlyInternal -> False; InternalExternal -> True
-  toUPLCTerm optAsBool . fullPipeline . analyzeDeps . fromHashedAST . fromRawTerm <$> compileTerm env t
+  inlined <- compileTerm env t >>= inlineRawTerm env
+  pure . toUPLCTerm optAsBool . fullPipeline . analyzeDeps . fromHashedAST . fromRawTerm $ inlined

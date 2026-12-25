@@ -28,7 +28,7 @@ pfail ::
   Term PString ->
   Term a
 pfail msg = Term $ do
-  TermEnv mode _ <- ask
+  TermEnv mode _ _ <- ask
   asRawTerm $ case mode of
     NoTracing -> perror
     -- The error is delayed, as builtin arguments are evaluated before the

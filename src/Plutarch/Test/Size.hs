@@ -14,13 +14,9 @@ import Data.Bifunctor (first)
 import Data.ByteString.Short qualified as Short
 import Data.Kind (Type)
 import Data.Tagged (Tagged (Tagged))
-import Plutarch.Backend.ANF (analyzeDeps, fromHashedAST, fullPipeline)
-import Plutarch.Backend.AST (fromRawTerm)
-import Plutarch.Backend.Compile (toUPLCTerm)
-import Plutarch.Backend.RawTerm (RawTerm)
 import Plutarch.Backend.Term (Term, releaseTermEnv)
 import Plutarch.Backend.UPLC (UPLCTerm, eraseUPLC)
-import Plutarch.Helpers.Compile (compileTerm)
+import Plutarch.Helpers.Compile (termToUPLC)
 import PlutusCore qualified as PLC
 import PlutusLedgerApi.Common (serialiseUPLC)
 import Test.Tasty (TestTree)
@@ -86,9 +82,9 @@ instance IsTest CmpTermSize where
       go = do
         (uplcT, uplcBound) <- case cmpSize of
           CmpTermSize t bound -> do
-            t' <- first (\e -> "Term of interest failed to compile: " <> show e) . compileTerm releaseTermEnv $ t
-            bound' <- first (\e -> "Bounding Term failed to compile" <> show e) . compileTerm releaseTermEnv $ bound
-            pure (pipeline t', pipeline bound')
+            t' <- first (\e -> "Term of interest failed to compile: " <> show e) . termToUPLC releaseTermEnv $ t
+            bound' <- first (\e -> "Bounding Term failed to compile" <> show e) . termToUPLC releaseTermEnv $ bound
+            pure (t', bound')
           CmpUPLCSize t bound -> pure (t, bound)
         -- Throw away names, as we can only serialise DeBruijn scripts
         uplcT' <- first (const "Unexpected error in Term of interest: please report this!") . toDB . eraseUPLC $ uplcT
@@ -99,9 +95,6 @@ instance IsTest CmpTermSize where
         if tSize <= boundSize
           then Right scored
           else Left scored
-
-pipeline :: RawTerm () -> UPLCTerm
-pipeline = toUPLCTerm True . fullPipeline . analyzeDeps . fromHashedAST . fromRawTerm
 
 toDB ::
   UPLC.Term UPLC.Name UPLC.DefaultUni UPLC.DefaultFun () ->

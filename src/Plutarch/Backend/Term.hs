@@ -19,6 +19,7 @@
 module Plutarch.Backend.Term
   ( TracingMode (..),
     OptimizationMode (..),
+    InliningMode (..),
     TermEnv (..),
     debugTermEnv,
     releaseTermEnv,
@@ -136,10 +137,42 @@ data OptimizationMode = OnlyInternal | InternalExternal
       Show
     )
 
+-- | Whether, and how much, to inline functions before generating code.
+--
+-- Inlining a function at a call site replaces the call with the function's
+-- body, which saves the cost of the call but can make the script larger, as
+-- the body is no longer shared between call sites.
+--
+-- @since 2.0.0
+data InliningMode
+  = -- | Don't inline anything.
+    --
+    --    @since 2.0.0
+    NoInlining
+  | -- | Only inline where the script doesn't get larger: functions with a
+    --    single call site, and functions whose inlined body is no larger than
+    --    the call.
+    --
+    --    @since 2.0.0
+    SafeInlining
+  | -- | As 'SafeInlining', and also inline wherever the inlined code would
+    --    otherwise run repeatedly, at the cost of a larger script: calls made
+    --    in a loop, and calls to functions that call a function argument in a
+    --    loop.
+    --
+    --    @since 2.0.0
+    AggressiveInlining
+  deriving stock
+    ( -- | @since 2.0.0
+      Eq,
+      -- | @since 2.0.0
+      Show
+    )
+
 -- | A configuration environment for 'Term's and their compilation.
 --
 -- @since 2.0.0
-data TermEnv = TermEnv TracingMode OptimizationMode
+data TermEnv = TermEnv TracingMode OptimizationMode InliningMode
   deriving stock
     ( -- | @since 2.0.0
       Eq,
@@ -149,22 +182,24 @@ data TermEnv = TermEnv TracingMode OptimizationMode
 
 -- | An environment suitable for debugging. This currently means the following:
 --
--- * Tracing enabled at the most verbose level ('DebugTracing'); and
--- * External optimizations disabled ('OnlyInternal).
+-- * Tracing enabled at the most verbose level ('DebugTracing');
+-- * External optimizations disabled ('OnlyInternal'); and
+-- * Only inlining that doesn't make the script larger ('SafeInlining').
 --
 -- @since 2.0.0
 debugTermEnv :: TermEnv
-debugTermEnv = TermEnv DebugTracing OnlyInternal
+debugTermEnv = TermEnv DebugTracing OnlyInternal SafeInlining
 
 -- | An environment suitable for final production. This currently means the
 -- following:
 --
--- * Tracing turned off ('NoTracing'); and
--- * External optimizations enabled ('InternalExternal').
+-- * Tracing turned off ('NoTracing');
+-- * External optimizations enabled ('InternalExternal'); and
+-- * Only inlining that doesn't make the script larger ('SafeInlining').
 --
 -- @since 2.0.0
 releaseTermEnv :: TermEnv
-releaseTermEnv = TermEnv NoTracing InternalExternal
+releaseTermEnv = TermEnv NoTracing InternalExternal SafeInlining
 
 -- | Various errors that can arise during 'Term' construction.
 --
