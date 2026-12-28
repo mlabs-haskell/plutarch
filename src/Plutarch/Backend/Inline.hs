@@ -197,23 +197,23 @@ fromN = go Map.empty
 
 data InliningState = InliningState
   { -- The next unused name.
-    stFresh :: !Name,
+    stFreshName :: !Name,
     -- How many more substitutions may be done. This bounds the work on terms
     -- that don't normalize, such as a self-applied lambda.
     stFuel :: !Int,
-    -- The simplified form of each subterm with copies, by its key.
+    -- The inlined form of each term with copies reached so far, by its key.
     stMemo :: !(Map Key N)
   }
 
 inline :: InliningMode -> Map Key Int -> N -> (N, Int)
 inline mode copies named =
-  let (result, final) = runState (simplify False named) initial
+  let (result, final) = runState (worker False named) initial
    in (result, stFuel final)
   where
     initial :: InliningState
     initial =
       InliningState
-        { stFresh = nextName (maxName named),
+        { stFreshName = nextName (maxName named),
           stFuel = 10 * size named + 1000,
           stMemo = Map.empty
         }
@@ -234,10 +234,10 @@ inline mode copies named =
 
     -- Inlines calls throughout the term and cancels forced delays. The flag
     -- says whether the term is in a loop, which inlining decisions depend on.
-    simplify :: Bool -> N -> State InliningState N
-    simplify inLoop = \case
+    worker :: Bool -> N -> State InliningState N
+    worker inLoop = \case
       NKeyed key body
-        -- Copies are simplified once, in the same context, and reused, so
+        -- Copies are processed once, in the same context, and reused, so
         -- that they stay identical.
         | hasCopies key -> do
             memo <- gets stMemo
@@ -246,36 +246,36 @@ inline mode copies named =
               Nothing -> do
                 -- Every key is in inLoops, as inlining doesn't create keys, so
                 -- the default is never used.
-                done <- NKeyed key <$> simplify (Map.findWithDefault inLoop key inLoops) body
+                done <- NKeyed key <$> worker (Map.findWithDefault inLoop key inLoops) body
                 modify' $ \st -> st {stMemo = Map.insert key done (stMemo st)}
                 pure done
-        | otherwise -> NKeyed key <$> simplify inLoop body
+        | otherwise -> NKeyed key <$> worker inLoop body
       -- Simplifies the parts of a call, then decides whether to inline it.
       t@NApp {} -> do
         let (hd, args) = spine t
-        hd' <- simplify inLoop hd
-        args' <- traverse (simplify inLoop) args
+        hd' <- worker inLoop hd
+        args' <- traverse (worker inLoop) args
         applyHead inLoop hd' args'
       lam@(NLam mn body)
         -- A closed lambda is hoisted and shared, so its body runs wherever
         -- it's called, not where it's written.
-        | Set.null (freeVars lam) -> NLam mn <$> simplify False body
-        | otherwise -> NLam mn <$> simplify inLoop body
+        | Set.null (freeVars lam) -> NLam mn <$> worker False body
+        | otherwise -> NLam mn <$> worker inLoop body
       -- The body of a fixpoint runs repeatedly.
-      NFix n body -> NFix n <$> simplify True body
+      NFix n body -> NFix n <$> worker True body
       -- Inlining can expose a delayed term that's forced right away.
       NForce body -> do
-        body' <- simplify inLoop body
+        body' <- worker inLoop body
         pure $ case unkey body' of
           NDelay inner -> inner
           _ -> NForce body'
-      NDelay body -> NDelay <$> simplify inLoop body
-      NConstr tag fields -> NConstr tag <$> traverse (simplify inLoop) fields
-      NCase scrut handlers -> NCase <$> simplify inLoop scrut <*> traverse (simplify inLoop) handlers
-      NCompose components -> NCompose <$> traverse (simplify inLoop) components
+      NDelay body -> NDelay <$> worker inLoop body
+      NConstr tag fields -> NConstr tag <$> traverse (worker inLoop) fields
+      NCase scrut handlers -> NCase <$> worker inLoop scrut <*> traverse (worker inLoop) handlers
+      NCompose components -> NCompose <$> traverse (worker inLoop) components
       leaf -> pure leaf
 
-    -- Applies an already simplified head to already simplified arguments.
+    -- Applies an already processed head to already processed arguments.
     applyHead :: Bool -> N -> [N] -> State InliningState N
     applyHead inLoop hd args = case unkey hd of
       NLam {} ->
@@ -286,20 +286,22 @@ inline mode copies named =
             -- the lambda calls one of its lambda arguments repeatedly.
             let callSize = 1 + sum (fmap size args) + length args
                 repeated = inLoop || callsLambdaArgRepeatedly (unkey hd) args
-            fromMaybe (apps hd args) <$> tryInline repeated callSize (reduce inLoop hd args)
+            fromMaybe (apps hd args) <$> tryInline repeated callSize (betaReduce inLoop False hd args)
           else -- The lambda has no other copies to share with.
-            reduce inLoop hd args
+            betaReduce inLoop False hd args
       _ -> pure (apps hd args)
 
     -- Substitutes value arguments into a lambda, one at a time. A non-value
     -- argument stays bound, and the arguments after it are reduced inside the
-    -- binding, which keeps the evaluation order.
-    reduce :: Bool -> N -> [N] -> State InliningState N
-    reduce inLoop hd args = case (unkey hd, args) of
+    -- binding, which keeps the evaluation order. The flag says whether anything
+    -- was substituted since the body was last processed.
+    betaReduce :: Bool -> Bool -> N -> [N] -> State InliningState N
+    betaReduce inLoop changed hd args = case (unkey hd, args) of
       -- All arguments are in. Substitution may have created new calls, such as
-      -- a callback parameter replaced by a lambda, so the result is simplified
-      -- again. This stops once no new calls are found.
-      (_, []) -> simplify inLoop hd
+      -- a callback parameter replaced by a lambda, so the result is processed
+      -- again. This stops once no new calls are found. Without substitutions,
+      -- the body is already processed.
+      (_, []) -> if changed then worker inLoop hd else pure hd
       (NLam mn body, arg : rest) -> do
         fuel <- gets stFuel
         if
@@ -310,29 +312,31 @@ inline mode copies named =
               -- A value has no effects, so an unused one is dropped.
               Nothing -> do
                 spendFuel
-                reduce inLoop body rest
+                betaReduce inLoop changed body rest
               Just x
                 -- Substituting copies nothing, or only an atom.
                 | isAtom arg || countOcc x body <= 1 -> do
                     spendFuel
                     body' <- substitute x arg body
-                    reduce inLoop body' rest
+                    betaReduce inLoop True body' rest
                 | otherwise -> do
                     -- Substituting copies the argument for every use.
                     let bindingSize = 1 + size (NLam mn body) + size arg
                         repeated = inLoop || appliedRepeatedly x body
                     substituted <- tryInline repeated bindingSize $ do
                       spendFuel
-                      substitute x arg body >>= simplify inLoop
+                      body' <- substitute x arg body
+                      worker inLoop body'
                     case substituted of
-                      Just body' -> reduce inLoop body' rest
+                      -- Already processed after the substitution.
+                      Just body' -> betaReduce inLoop False body' rest
                       Nothing -> keepBinding mn body arg rest
       -- Substitution turned the head into something else, such as a variable
-      -- replaced by a lambda, so the rest of the call is simplified again.
-      _ -> simplify inLoop (apps hd args)
+      -- replaced by a lambda, so the rest of the call is processed again.
+      _ -> worker inLoop (apps hd args)
       where
         keepBinding mn body arg rest = do
-          body' <- reduce inLoop body rest
+          body' <- betaReduce inLoop changed body rest
           pure (NApp (NLam mn body') arg)
 
     -- Runs the candidate, and keeps it if it isn't larger than the original,
@@ -401,8 +405,8 @@ inline mode copies named =
     freshName :: State InliningState Name
     freshName = do
       st <- get
-      put st {stFresh = nextName (stFresh st)}
-      pure (stFresh st)
+      put st {stFreshName = nextName (stFreshName st)}
+      pure (stFreshName st)
 
 -- Whether a lambda applied to these arguments calls one of its lambda
 -- arguments repeatedly.
@@ -499,7 +503,7 @@ isValue t = case unkey t of
   NCompose _ -> True
   t' -> isAtom t'
 
--- Values that are no larger than a variable, and so can be copied freely.
+-- Values that are about the size of a variable, and so can be copied freely.
 isAtom :: N -> Bool
 isAtom t = case unkey t of
   NVar _ -> True
