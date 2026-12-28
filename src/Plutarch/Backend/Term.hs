@@ -149,9 +149,10 @@ data InliningMode
     --
     --    @since 2.0.0
     NoInlining
-  | -- | Only inline where the script doesn't get larger: functions with a
-    --    single call site, and functions whose inlined body is no larger than
-    --    the call.
+  | -- | Only inline where the script is not expected to get larger: functions
+    --    with a single call site, and calls whose inlined result is estimated
+    --    to be no larger than the call. The estimate is made before sharing
+    --    and the later optimizations, so the script can still grow slightly.
     --
     --    @since 2.0.0
     SafeInlining

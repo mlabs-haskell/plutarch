@@ -229,6 +229,13 @@ inline mode copies named =
     hasCopies :: Key -> Bool
     hasCopies key = Map.findWithDefault 1 key copies > 1
 
+    -- Whether any key around the term has copies. A lambda can carry the key
+    -- of an application that returned it, as well as its own.
+    isShared :: N -> Bool
+    isShared = \case
+      NKeyed key body -> hasCopies key || isShared body
+      _ -> False
+
     aggressive :: Bool
     aggressive = mode == AggressiveInlining
 
@@ -276,27 +283,39 @@ inline mode copies named =
       leaf -> pure leaf
 
     -- Applies an already processed head to already processed arguments.
+    -- The approved lambda is passed to betaReduce without its key. A keyed
+    -- lambda that betaReduce reaches as a head is then a different one, such as
+    -- a shared lambda substituted for a variable, and goes back to applyHead
+    -- for its own decision.
     applyHead :: Bool -> N -> [N] -> State InliningState N
     applyHead inLoop hd args = case unkey hd of
-      NLam {} ->
-        if maybe False hasCopies (keyOf hd)
+      lam@NLam {} ->
+        if isShared hd
           then do
-            -- Without inlining, the call refers to the shared lambda. The
-            -- call is worth inlining for speed if it runs repeatedly, or if
-            -- the lambda calls one of its lambda arguments repeatedly.
-            let callSize = 1 + sum (fmap size args) + length args
-                repeated = inLoop || callsLambdaArgRepeatedly (unkey hd) args
-            fromMaybe (apps hd args) <$> tryInline repeated callSize (betaReduce inLoop False hd args)
+            -- Without inlining, the call refers to the shared lambda, and
+            -- shared arguments are references too. The call is worth inlining
+            -- for speed if it runs repeatedly, or if the lambda calls one of
+            -- its lambda arguments repeatedly.
+            let callSize = 1 + sum (fmap argSize args) + length args
+                repeated = inLoop || callsLambdaArgRepeatedly lam args
+            fromMaybe (apps hd args) <$> tryInline repeated callSize (betaReduce inLoop False lam args)
           else -- The lambda has no other copies to share with.
-            betaReduce inLoop False hd args
+            betaReduce inLoop False lam args
       _ -> pure (apps hd args)
+      where
+        -- A shared argument is counted as a reference. This is safe: if it
+        -- ends up not shared after all, the call is only measured as smaller
+        -- than it is, which can reject an inlining but never accepts a larger
+        -- result.
+        argSize :: N -> Int
+        argSize arg = if isShared arg then 1 else size arg
 
     -- Substitutes value arguments into a lambda, one at a time. A non-value
     -- argument stays bound, and the arguments after it are reduced inside the
     -- binding, which keeps the evaluation order. The flag says whether anything
     -- was substituted since the body was last processed.
     betaReduce :: Bool -> Bool -> N -> [N] -> State InliningState N
-    betaReduce inLoop changed hd args = case (unkey hd, args) of
+    betaReduce inLoop changed hd args = case (hd, args) of
       -- All arguments are in. Substitution may have created new calls, such as
       -- a callback parameter replaced by a lambda, so the result is processed
       -- again. This stops once no new calls are found. Without substitutions,
@@ -331,8 +350,15 @@ inline mode copies named =
                       -- Already processed after the substitution.
                       Just body' -> betaReduce inLoop False body' rest
                       Nothing -> keepBinding mn body arg rest
+      -- A different lambda, such as a shared lambda returned by the body, so it
+      -- goes back to applyHead for its own decision.
+      (NKeyed {}, _ : _)
+        | not changed,
+          NLam {} <- unkey hd ->
+            applyHead inLoop hd args
       -- Substitution turned the head into something else, such as a variable
-      -- replaced by a lambda, so the rest of the call is processed again.
+      -- replaced by a lambda, so the rest of the call is processed again, which
+      -- also sends a different lambda back to applyHead.
       _ -> worker inLoop (apps hd args)
       where
         keepBinding mn body arg rest = do
@@ -477,11 +503,6 @@ unkey :: N -> N
 unkey = \case
   NKeyed _ body -> unkey body
   t -> t
-
-keyOf :: N -> Maybe Key
-keyOf = \case
-  NKeyed key _ -> Just key
-  _ -> Nothing
 
 -- Splits a curried application into its head and arguments, so @f a b@ gives
 -- @(f, [a, b])@.
