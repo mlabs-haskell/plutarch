@@ -24,7 +24,7 @@ ptraceDebug ::
   Term a ->
   Term a
 ptraceDebug msg t = Term $ do
-  TermEnv mode _ <- ask
+  TermEnv mode _ _ <- ask
   asRawTerm $ case mode of
     DebugTracing -> ptrace # msg # t
     _ -> t
@@ -37,7 +37,7 @@ ptraceError ::
   Term a ->
   Term a
 ptraceError msg t = Term $ do
-  TermEnv mode _ <- ask
+  TermEnv mode _ _ <- ask
   asRawTerm $ case mode of
     NoTracing -> t
     _ -> ptrace # msg # t

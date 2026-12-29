@@ -372,7 +372,7 @@ pcompiled ::
   Term a ->
   Term a
 pcompiled t = Term $ do
-  env@(TermEnv _ opt) <- ask
+  env@(TermEnv _ opt _) <- ask
   case runRWS (runExceptT . asRawTerm $ t) env 0 of
     -- Note (Koz, 26/06/2026): We duplicate the same logic we use in other modules
     -- here, as otherwise, we would get a dependency loop.
