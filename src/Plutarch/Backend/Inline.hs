@@ -202,7 +202,10 @@ data InliningState = InliningState
     -- that don't normalize, such as a self-applied lambda.
     stFuel :: !Int,
     -- The inlined form of each term with copies reached so far, by its key.
-    stMemo :: !(Map Key N)
+    stMemo :: !(Map Key N),
+    -- The binders of fixpoints whose body isn't a value, which aren't values
+    -- either.
+    stEffectfulSelves :: !(Set Name)
   }
 
 inline :: InliningMode -> Map Key Int -> N -> (N, Int)
@@ -215,7 +218,8 @@ inline mode copies named =
       InliningState
         { stFreshName = nextName (maxName named),
           stFuel = 10 * size named + 1000,
-          stMemo = Map.empty
+          stMemo = Map.empty,
+          stEffectfulSelves = effectfulSelves named
         }
 
     -- Whether each lambda and application is in a loop in all of its copies. A
@@ -323,10 +327,14 @@ inline mode copies named =
       (_, []) -> if changed then worker inLoop hd else pure hd
       (NLam mn body, arg : rest) -> do
         fuel <- gets stFuel
+        selves <- gets stEffectfulSelves
+        let effectfulSelf = case unkey arg of
+              NVar n -> Set.member n selves
+              _ -> False
         if
           | fuel <= 0 -> pure (apps hd args)
           -- The argument may fail or trace, so it's evaluated where it was.
-          | not (isValue arg) -> keepBinding mn body arg rest
+          | not (isValue arg) || effectfulSelf -> keepBinding mn body arg rest
           | otherwise -> case mn of
               -- A value has no effects, so an unused one is dropped.
               Nothing -> do
@@ -419,6 +427,10 @@ inline mode copies named =
             NLam (Just n') <$> go (Map.insert n n' renaming) body
           NFix n body -> do
             n' <- freshName
+            modify' $ \st ->
+              if Set.member n (stEffectfulSelves st)
+                then st {stEffectfulSelves = Set.insert n' (stEffectfulSelves st)}
+                else st
             NFix n' <$> go (Map.insert n n' renaming) body
           NApp f x -> NApp <$> go renaming f <*> go renaming x
           NForce body -> NForce <$> go renaming body
@@ -516,6 +528,29 @@ spine = go []
 -- Applies a head to arguments, the inverse of 'spine'.
 apps :: N -> [N] -> N
 apps = foldl NApp
+
+-- The binders of fixpoints whose body isn't a value. A fixpoint's binder
+-- compiles to a self-application that evaluates the body again, so if the body
+-- does work before returning a function, such as tracing, each use of the
+-- binder repeats it. Such a binder must not be dropped or copied like a value.
+effectfulSelves :: N -> Set Name
+effectfulSelves = \case
+  NFix n body
+    | isValue body -> effectfulSelves body
+    | otherwise -> Set.insert n (effectfulSelves body)
+  NKeyed _ body -> effectfulSelves body
+  NLam _ body -> effectfulSelves body
+  NApp f x -> effectfulSelves f <> effectfulSelves x
+  NForce body -> effectfulSelves body
+  NDelay body -> effectfulSelves body
+  NConstr _ fields -> foldMap effectfulSelves fields
+  NCase scrut handlers -> effectfulSelves scrut <> foldMap effectfulSelves handlers
+  NCompose components -> foldMap effectfulSelves components
+  NVar _ -> Set.empty
+  NConst _ -> Set.empty
+  NBuiltin _ -> Set.empty
+  NCompiled _ -> Set.empty
+  NError -> Set.empty
 
 isValue :: N -> Bool
 isValue t = case unkey t of
